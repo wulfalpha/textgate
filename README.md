@@ -55,6 +55,33 @@ unsaved text and undo history. Refresh reconciles outside changes; results also
 refresh while the search stays open. Scan limits are marked as partial results.
 This searches names and IDs, not note contents.
 
+## Search folder (development)
+
+Choose **Edit → Search Folder…** or press **Ctrl/Cmd+Shift+F** to search text
+inside the open folder's notes. This searches literal text on one line, ignoring
+case, including Markdown markup, code and front matter. It does not support
+regular expressions or workspace-wide replacement. Quick Note Search remains
+available for filenames and IDs.
+
+Results show relative paths, line numbers and highlighted text. Use arrows and
+Enter, or click a result, to open it and select the match. Unsaved named tabs
+supply their current text; existing tabs keep their edits and undo history.
+Deleted notes still open in a workspace tab can be searched without recreating
+them. Untitled tabs and files outside the workspace are excluded.
+
+Search uses the same note inventory as Quick Note Search, including `.md`,
+`.markdown` and `.txt` files, without traversing hidden directories or directory
+symlinks. Refresh and periodic checks reread disk contents while the dialog is
+open. Changed queries, buffers and workspaces invalidate stale results; opening
+a result checks its context again before selecting text.
+
+Search is read-only and has no persistent index. Queries are limited to 256
+characters, files to 4 MiB, total source data to 64 MiB and results to 200
+matches. Inventory scans stop at 100,000 entries. Unreadable or invalid UTF-8
+files and limits appear as partial-result warnings. Oversized open buffers stop
+the search rather than substituting older disk text. These features are in
+source development, not the published 0.2.0 packages.
+
 ## Tabs
 
 Each open document has its own tab, with its own undo history, cursor and scroll
@@ -73,8 +100,12 @@ refused; close that tab first.
 
 Tabs with the same file name show their folder (`notes.md — work`), and hovering
 a tab shows its full path. The tab bar is a keyboard tab list: arrow keys, Home
-and End move between tabs, and Enter or Escape returns to the editor. Tabs are
-not restored after a restart yet.
+and End move between tabs, and Enter or Escape returns to the editor.
+
+Named tabs reopen from disk after a normal quit. After an interrupted session,
+private recovery checkpoints restore unsaved buffers as changed; undo history
+and scroll offsets are not restored. See the
+[recovery behavior and limits](docs/plans/0.1.7-recovery.md).
 
 ## File browser
 
@@ -493,6 +524,7 @@ spell checking, and themes.
 | Move between tabs, sidebar, editor and preview | F6 / Shift+F6 |
 | Rename / move to trash (file browser) | F2 / Delete (Cmd+Backspace on macOS) |
 | Quick note search | Ctrl/Cmd+P |
+| Search folder contents | Ctrl/Cmd+Shift+F |
 | File browser menu | Menu key or Shift+F10 |
 
 Choose **View → Vim bindings** to enable Vim editing in either mode. The status
@@ -522,14 +554,11 @@ out of the editor, press Escape followed by Tab.
 
 ## Scope and next steps
 
-Next milestones:
-
-- Table row/column commands for Live mode.
-- 0.2.1: tags, graph view, full-text search, optional source-file autosave,
-  per-image remote loading, and image paste/drop and editing.
-- External link opening remains a follow-up (preview web links show their
-  destination in the status bar).
-- Continued package validation across supported platforms.
+See the [current backlog](improvements.md) for suggested priorities, existing
+follow-ups and links to historical reviews. ID-named notes, missing-note
+creation, backlinks, reviewed rename link updates and filename/ID search are
+implemented in the 0.2.0 source. Future features must preserve the Markdown file
+as the source of truth; the backlog is not a release commitment.
 
 Textgate has one window, with a tab for each open document. Closing a tab or
 quitting asks before discarding unsaved changes. Textgate keeps private

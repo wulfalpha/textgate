@@ -1,6 +1,7 @@
 import { setupThemes } from './themes.js';
 import { setupMenus, appDialogOpen } from './menus.js';
 import { askQuickSearch } from './quick-search.js';
+import { captureSearch, openSearchMatch } from './full-text-search.js';
 import packageInfo from '../package.json' with { type: 'json' };
 import { syntaxHighlighting } from '@codemirror/language';
 import { fencedLanguage } from './source-language.js';
@@ -922,6 +923,39 @@ async function quickNoteSearch() {
   await openFile(entry.path);
 }
 $('quick-search').onclick = () => run(quickNoteSearch);
+async function searchFolder() {
+  if (!isTauri()) { $('status').textContent = 'Run the desktop app to search workspace contents.'; return; }
+  if (!fileTree.root) {
+    if (!await confirm('Open a folder to search its contents?', { title: 'Search Folder', okLabel: 'Open Folder…', cancelLabel: 'Cancel' })) return;
+    await openFolder();
+    if (!fileTree.root) return;
+  }
+  const root = fileTree.root;
+  const entry = await askQuickSearch(document, {
+    content: true,
+    capture: () => {
+      if (fileTree.root !== root) throw new Error('The workspace changed. Reopen Search Folder.');
+      return captureSearch({ root: () => fileTree.root, tabs, stateOf });
+    },
+    query: async (query, { frozen }) => {
+      if (!query) return { entries: [], warnings: [] };
+      const buffers = await Promise.all(frozen.filter(({ path }) => path).map(async ({ tab, doc }) =>
+        ({ document: await tab.file.id(), contents: doc.toString() })));
+      return invoke('search_workspace_text', { workspace: root.path, query, buffers });
+    },
+  });
+  if (!entry) return;
+  if (fileTree.root !== root) throw new Error('The workspace changed. Reopen Search Folder.');
+  await openSearchMatch(entry, { findOpen: tabWithDocument, show: showTab, open: openFile,
+    current: () => view.state.doc,
+    select: (selection) => {
+      view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.anchor, { y: 'center' }) });
+      view.focus();
+    },
+  });
+}
+$('search-folder').onclick = () => run(searchFolder);
+
 // Resolves true only when the document was written.
 async function saveDocument(saveAs = false, tab = tabs.active) {
   if (!isTauri()) { $('status').textContent = 'Run npm run tauri dev to open and save local files.'; return false; }
@@ -1143,6 +1177,9 @@ export function handleAppKeydown(event, { native = Boolean(nativeMenus), platfor
     event.preventDefault();
     $({ '=': 'zoom-in', '-': 'zoom-out', 0: 'zoom-reset' }[key]).click();
     return;
+  }
+  if (key === 'f' && event.shiftKey) {
+    event.preventDefault(); event.stopPropagation(); $('search-folder').click(); return;
   }
   if (!['n', 'o', 's', 'q', 'w', 'p'].includes(key)) return;
   if (key === 'p' && event.shiftKey) return;

@@ -4,12 +4,19 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import createDOMPurify from 'dompurify';
 import { EditorState } from '@codemirror/state';
+import { ensureSyntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { headings, createRenderer, sanitize, frontMatterEnd } from './markdown.js';
 const window = new JSDOM('').window;
 const purifier = createDOMPurify(window);
 const html = (fragment) => { const div = window.document.createElement('div'); div.append(fragment); return div.innerHTML; };
-const state = (doc) => EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })] });
+const state = (doc) => {
+  const state = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })] });
+  // headings reads only the available tree; fixture assertions need a complete
+  // parse even when other tests/builds exhaust CodeMirror's startup time budget.
+  assert.ok(ensureSyntaxTree(state, state.doc.length, 1000));
+  return state;
+};
 
 test('browser fallback renders GFM tables and strikethrough', async () => {
   const render = createRenderer({ desktop: false, purifier });

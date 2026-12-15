@@ -72,3 +72,34 @@ test('a background refresh preserves a selection changed while the scan was runn
   assert.deepEqual(await result, entries[1], 'the highlighted note survives reordered results');
   assert.equal(get('quick-search-dialog').open, false); dom.window.close();
 });
+
+test('content search shows safe highlighted snippets and preserves distinct matches in one file', async () => {
+  const { dom, document, get, key } = setup();
+  const matches = [1, 2].map((line, i) => ({ path: '/notes/a.md', label: 'a.md', line,
+    from: i * 20, to: i * 20 + 5, context_from: i * 20, context: '<img> text' }));
+  const result = askQuickSearch(document, { content: true, query: async () => ({ entries: matches, warnings: [] }), delay: 0, interval: 100000 });
+  await tick();
+  assert.equal(get('quick-search-title').textContent, 'Search Folder');
+  assert.equal(get('quick-search-results').querySelector('img'), null);
+  assert.equal(get('quick-search-results').querySelector('mark').textContent, '<img>');
+  key('ArrowDown'); key('Enter'); assert.deepEqual(await result, matches[1]);
+  dom.window.close();
+});
+
+test('content changes during a scan and after painting reject stale results', async () => {
+  const { dom, document, get, key } = setup();
+  let version = 0, release;
+  const result = askQuickSearch(document, { content: true, capture: () => {
+    const before = version; return { unchanged: () => before === version };
+  }, query: () => new Promise((resolve) => { release = resolve; }), delay: 0, interval: 100000 });
+  await tick(); version++;
+  release({ entries: [], warnings: [] }); await tick();
+  assert.equal(get('quick-search-results').children.length, 0);
+  const match = { ...entries[0], line: 1, from: 0, to: 4, context_from: 0, context: 'text' };
+  release({ entries: [match], warnings: [] }); await tick();
+  assert.equal(get('quick-search-results').children.length, 1);
+  version++; key('Enter');
+  assert.equal(get('quick-search-dialog').open, true);
+  assert.equal(get('quick-search-results').children.length, 0);
+  key('Escape'); assert.equal(await result, null); dom.window.close();
+});

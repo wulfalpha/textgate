@@ -2,6 +2,7 @@
 
 mod backlinks;
 mod documents;
+mod full_text_search;
 mod images;
 mod launch;
 mod markdown;
@@ -79,6 +80,7 @@ fn main() {
             note_links::resolve_note_link,
             backlinks::workspace_backlinks,
             quick_search::search_workspace_notes,
+            full_text_search::search_workspace_text,
             rename_links::prepare_note_rename,
             rename_links::preview_note_rename,
             rename_links::begin_note_rename,

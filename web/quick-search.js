@@ -1,9 +1,14 @@
 // One native scan at a time. Typing, refreshing and closing invalidate older
 // responses; no stale result can become an Enter/click target.
-export function askQuickSearch(document, { query, delay = 150, interval = 5000 }) {
+export function askQuickSearch(document, { query, delay = 150, interval = 5000, content = false, capture = () => ({ unchanged: () => true }) }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $('quick-search-dialog'), input = $('quick-search-input'), list = $('quick-search-results');
   const previousFocus = document.activeElement;
+  $('quick-search-title').textContent = content ? 'Search Folder' : 'Quick Note Search';
+  document.querySelector('label[for="quick-search-input"]').textContent = content ? 'Text in notes (ignores case)' : 'Filename or note ID';
+  list.setAttribute('aria-label', content ? 'Matching text' : 'Matching notes');
+  let painted = null;
+  const identity = (entry) => JSON.stringify([entry.path, entry.from ?? null, entry.to ?? null]);
   let timer, revision = 0, running = false, queued = false, settled = false, busy = true, entries = [], selected = 0;
   input.value = ''; list.replaceChildren(); input.removeAttribute('aria-activedescendant');
   $('quick-search-warning').textContent = '';
@@ -25,10 +30,13 @@ export function askQuickSearch(document, { query, delay = 150, interval = 5000 }
         list.children[selected]?.scrollIntoView?.({ block: 'nearest' });
       } else input.removeAttribute('aria-activedescendant');
     };
-    const choose = (index) => { if (!busy && entries[index]) finish(entries[index]); };
+    const choose = (index) => {
+      if (painted && !painted.unchanged()) { invalidate(); return; }
+      if (!busy && entries[index]) finish(entries[index]);
+    };
     const schedule = (wait) => { clearTimeout(timer); if (!settled) timer = setTimeout(scan, wait); };
     const invalidate = () => {
-      revision++; busy = true; entries = []; list.replaceChildren(); input.removeAttribute('aria-activedescendant');
+      painted = null; revision++; busy = true; entries = []; list.replaceChildren(); input.removeAttribute('aria-activedescendant');
       list.setAttribute('aria-busy', 'true'); $('quick-search-status').textContent = 'Searching notes…';
       $('quick-search-warning').textContent = ''; schedule(delay);
     };
@@ -37,24 +45,38 @@ export function askQuickSearch(document, { query, delay = 150, interval = 5000 }
       if (running) { queued = true; return; }
       running = true; queued = false;
       const version = revision, text = input.value;
+      let snapshot;
       try {
-        const result = await query(text);
+        snapshot = capture();
+        const result = await query(text, snapshot);
         if (settled || version !== revision || input.value !== text) return;
+        if (!snapshot.unchanged()) { invalidate(); return; }
+        painted = snapshot;
         // Selection can change while a periodic scan is running. Preserve the
         // currently highlighted path, not the one highlighted when it started.
-        const previous = entries[selected]?.path;
+        const previous = entries[selected] && identity(entries[selected]);
         entries = result.entries; busy = false; list.replaceChildren();
         $('quick-search-warning').textContent = result.warnings.length ? `Partial results: ${result.warnings.join(' ')}` : '';
-        $('quick-search-status').textContent = entries.length ? `${entries.length} ${entries.length === 1 ? 'note' : 'notes'}. ↑/↓ to select, Enter to open.`
-          : result.warnings.length ? 'No matches in the notes checked.' : 'No matching notes.';
+        $('quick-search-status').textContent = entries.length ? `${entries.length} ${content ? (entries.length === 1 ? 'match' : 'matches') : (entries.length === 1 ? 'note' : 'notes')}. ↑/↓ to select, Enter to open.`
+          : content && !text ? 'Type text to search note contents.' : result.warnings.length ? 'No matches in the notes checked.' : content ? 'No matching text.' : 'No matching notes.';
         entries.forEach((entry, i) => {
           const row = document.createElement('div'); row.id = `quick-note-${i}`; row.setAttribute('role', 'option');
-          row.textContent = entry.label; row.title = entry.path;
+          row.title = entry.path;
+          if (content) {
+            const title = document.createElement('span'), context = document.createElement('span');
+            title.textContent = `${entry.label}:${entry.line}`;
+            context.className = 'search-context';
+            const start = entry.from - entry.context_from, end = entry.to - entry.context_from;
+            const mark = document.createElement('mark'); mark.textContent = entry.context.slice(start, end);
+            context.append(entry.context.slice(0, start), mark, entry.context.slice(end));
+            row.append(title, context);
+          } else row.textContent = entry.label;
           row.onmousedown = (event) => event.preventDefault();
           row.onclick = () => choose(i); list.append(row);
         });
-        select(Math.max(0, entries.findIndex((entry) => entry.path === previous)));
+        select(Math.max(0, entries.findIndex((entry) => identity(entry) === previous)));
       } catch (error) {
+        if (!settled && version === revision && snapshot && !snapshot.unchanged()) { invalidate(); return; }
         if (!settled && version === revision) {
           busy = true; entries = []; list.replaceChildren(); input.removeAttribute('aria-activedescendant');
           $('quick-search-status').textContent = error?.message ?? String(error);

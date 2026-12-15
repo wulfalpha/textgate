@@ -337,6 +337,14 @@ test('app switches modes without rewriting Markdown and keeps one undo history',
   assert.equal(nativeKey('p').defaultPrevented, true);
   await tick();
   assert.match($('status').textContent, /desktop app to search/, 'Ctrl+P reaches Quick Note Search');
+  assert.equal($('search-folder').dataset.shortcut, 'CmdOrCtrl+Shift+F');
+  for (const platform of ['Win32', 'MacIntel', 'Linux x86_64']) {
+    const event = new window.KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, cancelable: true });
+    handleAppKeydown(event, { native: true, platform });
+    assert.equal(event.defaultPrevented, platform === 'Win32');
+  }
+  await tick();
+  assert.match($('status').textContent, /desktop app to search workspace contents/);
   // Ctrl/Cmd+Alt+N matches the physical N key, since Alt changes the character.
   const noteKey = (platform, options = {}) => {
     const event = new window.KeyboardEvent('keydown', { key: '˜', code: 'KeyN', ctrlKey: true, altKey: true, cancelable: true, ...options });
