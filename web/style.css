@@ -262,3 +262,6 @@ main.resizing { cursor: col-resize; user-select: none; }
 #quick-search-results [role="option"] { padding: .5rem .75rem; cursor: pointer; overflow-wrap: anywhere; }
 #quick-search-results [aria-selected="true"] { background: var(--tg-hover); outline: 1px solid var(--tg-accent); outline-offset: -1px; }
 #quick-search-warning { white-space: pre-wrap; }
+
+#quick-search-results .search-context { display: block; margin-top: .25rem; font-size: .9em; white-space: pre-wrap; }
+#quick-search-results mark { background: var(--tg-hover); color: inherit; font-weight: bold; text-decoration: underline; }
