@@ -43,6 +43,12 @@ test('app switches modes without rewriting Markdown and keeps one undo history',
   assert.equal(window.localStorage.getItem('textgate.sidebar.v2'), 'backlinks');
   assert.equal(window.localStorage.getItem('textgate.sidebar'), 'outline', 'older builds retain a recognized sidebar choice');
   $('sidebar-backlinks').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal($('sidebar-link-health').getAttribute('aria-selected'), 'true');
+  assert.equal($('link-health-panel').hidden, false);
+  assert.equal($('backlinks-panel').hidden, true);
+  assert.equal($('view-link-health').getAttribute('aria-pressed'), 'true');
+  assert.equal(window.localStorage.getItem('textgate.sidebar'), 'outline');
+  $('sidebar-link-health').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   assert.equal($('sidebar-files').getAttribute('aria-selected'), 'true');
   $('view-outline').click();
   assert.equal($('outline-panel').hidden, false);

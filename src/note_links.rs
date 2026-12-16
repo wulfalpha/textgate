@@ -43,13 +43,40 @@ pub(crate) fn resolve_scoped_file(
         return crate::notes::resolve_id(root, id);
     }
     let candidates = candidates(root.as_ref(), original.as_deref(), link, wiki, extensions)?;
+    resolve_candidates(documents, root.as_ref(), candidates).map_err(|error| match error {
+        LookupError::Blocked => {
+            "This file is outside the open folder. Choose its folder with Open Folder first.".into()
+        }
+        LookupError::Missing => "Linked file not found. No file was created.".into(),
+        LookupError::Unavailable(message) => format!("Linked file could not be checked: {message}"),
+    })
+}
+
+pub(crate) enum LookupError {
+    Missing,
+    Blocked,
+    Unavailable(String),
+}
+// Both navigation and link health use this resolution boundary. A failed read
+// or scope check must not be presented as proof that a target is missing.
+pub(crate) fn resolve_candidates(
+    documents: &Documents,
+    root: Option<&Root>,
+    candidates: Vec<PathBuf>,
+) -> Result<PathBuf, LookupError> {
     let mut denied = false;
+    let mut unavailable = None;
     for candidate in candidates {
-        let Ok(real) = std::fs::canonicalize(&candidate) else {
-            continue;
+        let real = match std::fs::canonicalize(&candidate) {
+            Ok(real) => real,
+            Err(error) => {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    unavailable = Some(error.to_string());
+                }
+                continue;
+            }
         };
-        let real_allowed =
-            root.as_ref().is_some_and(|root| root.contains(&real)) || documents.chosen(&real);
+        let real_allowed = root.is_some_and(|root| root.contains(&real)) || documents.chosen(&real);
         let granted = if real_allowed {
             None
         } else {
@@ -59,17 +86,21 @@ pub(crate) fn resolve_scoped_file(
             denied = true;
             continue;
         }
-        if !real.is_file() {
-            continue;
+        match std::fs::metadata(&real) {
+            Ok(metadata) if metadata.is_file() => return Ok(granted.unwrap_or(real)),
+            Ok(_) => {}
+            Err(error) => {
+                unavailable = Some(error.to_string());
+            }
         }
-        return Ok(granted.unwrap_or(real));
     }
-    Err(if denied {
-        "This file is outside the open folder. Choose its folder with Open Folder first."
+    Err(if let Some(error) = unavailable {
+        LookupError::Unavailable(error)
+    } else if denied {
+        LookupError::Blocked
     } else {
-        "Linked file not found. No file was created."
-    }
-    .into())
+        LookupError::Missing
+    })
 }
 
 // Shared by navigation and the workspace index: the same extension and

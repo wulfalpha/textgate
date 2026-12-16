@@ -44,17 +44,17 @@ pub struct OpenBuffer {
     contents: String,
 }
 #[derive(Clone)]
-struct Link {
-    path: String,
-    wiki: bool,
-    line: usize,
-    column: usize,
-    context: String,
+pub(crate) struct Link {
+    pub(crate) path: String,
+    pub(crate) wiki: bool,
+    pub(crate) line: usize,
+    pub(crate) column: usize,
+    pub(crate) context: String,
 }
-struct Parsed {
-    truncated: bool,
-    text: String,
-    links: Vec<Link>,
+pub(crate) struct Parsed {
+    pub(crate) truncated: bool,
+    pub(crate) text: String,
+    pub(crate) links: Vec<Link>,
 }
 struct Note {
     source: PathBuf,
@@ -104,7 +104,7 @@ fn decode_path(path: &str) -> Option<String> {
     }
     String::from_utf8(bytes).ok()
 }
-fn parse(text: String) -> Parsed {
+pub(crate) fn parse(text: String) -> Parsed {
     let arena = Arena::new();
     let root = parse_document(&arena, &text, &markdown::options());
     let lines: Vec<_> = text.lines().collect();

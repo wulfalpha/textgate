@@ -17,13 +17,10 @@ See [contributor guidance](CONTRIBUTING.md) for the preservation requirements.
 
 These suggestions need their own scope and acceptance criteria before implementation.
 
-1. **Read-only link health view.** Surface unresolved note links, duplicate IDs
-   and incomplete scans with source locations. Use the same resolution rules as
-   navigation; offer no automatic repairs.
-2. **Broader preservation tests.** Add randomized edit, undo, redo and save
+1. **Broader preservation tests.** Add randomized edit, undo, redo and save
    sequences for Unicode, BOM and mixed line endings. Check that targeted link
    edits preserve unrelated bytes and that undo restores the original content.
-3. **Workspace performance measurements.** Measure search and backlink refresh
+2. **Workspace performance measurements.** Measure search and backlink refresh
    on large folders before changing scan or cache behavior. Quick search currently
    scans the shared inventory per query. Measure desktop startup before treating
    the frontend bundle-size warning as an optimization requirement.
@@ -53,6 +50,11 @@ the menu command and Ctrl+Shift+F work on Windows. These confirmations cover
 opening and using search, not every conflict, refresh or recovery edge case.
 See the [validation record](docs/testing-full-text-search.md). This is not in
 published 0.2.0 packages.
+
+**Read-only link health** is implemented in the working source: missing note
+links, ambiguous IDs, duplicate-ID files and explicit incomplete-scan warnings.
+Issue clicks navigate to source without repairs. See [Link Health](README.md#link-health-development).
+Native smoke testing remains pending.
 
 ## Already implemented
 

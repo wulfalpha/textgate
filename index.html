@@ -16,7 +16,7 @@
     </div></details>
     <details><summary>View</summary><div class="menu-popup">
       <button id="view-live" aria-pressed="true">Live preview</button><button id="view-source" aria-pressed="false">Source mode</button><hr>
-      <button id="toggle-preview" aria-pressed="true">Preview pane</button><button id="toggle-outline" aria-pressed="true">Sidebar</button><button id="view-files" aria-pressed="false">Files</button><button id="view-outline" aria-pressed="true">Outline</button><button id="view-backlinks" aria-pressed="false">Backlinks</button><button id="vim" aria-pressed="false">Vim bindings</button><button id="relative-numbers" aria-pressed="false">Relative line numbers</button><button id="spellcheck" aria-pressed="true">Check spelling</button><hr>
+      <button id="toggle-preview" aria-pressed="true">Preview pane</button><button id="toggle-outline" aria-pressed="true">Sidebar</button><button id="view-files" aria-pressed="false">Files</button><button id="view-outline" aria-pressed="true">Outline</button><button id="view-backlinks" aria-pressed="false">Backlinks</button><button id="view-link-health" aria-pressed="false">Link Health</button><button id="vim" aria-pressed="false">Vim bindings</button><button id="relative-numbers" aria-pressed="false">Relative line numbers</button><button id="spellcheck" aria-pressed="true">Check spelling</button><hr>
       <button id="show-line-endings" aria-pressed="false">Show line endings</button><hr>
       <button id="zoom-in" data-shortcut="CmdOrCtrl+=">Zoom In</button><button id="zoom-out" data-shortcut="CmdOrCtrl+-">Zoom Out</button><button id="zoom-reset" data-shortcut="CmdOrCtrl+0">Actual Size</button><hr>
       <button id="next-tab">Next Tab</button><button id="previous-tab">Previous Tab</button><hr>
@@ -28,7 +28,7 @@
   <div id="tabbar" role="tablist" aria-label="Open documents"></div>
   <div id="rename-recovery-warning" role="status" hidden><span id="rename-recovery-text"></span><button id="rename-recovery-review" type="button">Review Rename</button><button id="rename-recovery-ack" type="button">Acknowledge</button></div>
   <main data-mode="live"><aside>
-    <div class="sidebar-switch" role="tablist" aria-label="Sidebar"><button role="tab" id="sidebar-files" aria-controls="files-panel" aria-selected="false" tabindex="-1">Files</button><button role="tab" id="sidebar-outline" aria-controls="outline-panel" aria-selected="true" tabindex="0">Outline</button><button role="tab" id="sidebar-backlinks" aria-controls="backlinks-panel" aria-selected="false" tabindex="-1">Backlinks</button></div>
+    <div class="sidebar-switch" role="tablist" aria-label="Sidebar"><button role="tab" id="sidebar-files" aria-controls="files-panel" aria-selected="false" tabindex="-1">Files</button><button role="tab" id="sidebar-outline" aria-controls="outline-panel" aria-selected="true" tabindex="0">Outline</button><button role="tab" id="sidebar-backlinks" aria-controls="backlinks-panel" aria-selected="false" tabindex="-1">Backlinks</button><button role="tab" id="sidebar-link-health" aria-controls="link-health-panel" aria-selected="false" tabindex="-1">Health</button></div>
     <section id="files-panel" role="tabpanel" aria-labelledby="sidebar-files" hidden>
       <div class="files-header"><span id="workspace-name"></span><button id="refresh-files" type="button" aria-label="Refresh files" title="Refresh" hidden>↻</button></div>
       <div class="files-actions" id="files-actions" hidden><button id="new-note-here" type="button">New Note</button><button id="new-file-here" type="button">New File</button><button id="new-folder-here" type="button">New Folder</button></div>
@@ -37,6 +37,7 @@
     </section>
     <section id="outline-panel" role="tabpanel" aria-labelledby="sidebar-outline"><nav id="outline" aria-label="Document outline" tabindex="-1"></nav></section>
     <section id="backlinks-panel" role="tabpanel" aria-labelledby="sidebar-backlinks" hidden><div class="backlinks-header"><span>Links to this note</span><button id="refresh-backlinks" type="button" aria-label="Refresh backlinks" title="Refresh backlinks">↻</button></div><p id="backlinks-status" role="status">Open a folder to see backlinks.</p><p id="backlinks-warning" role="status"></p><nav id="backlinks" aria-label="Backlinks" tabindex="-1"></nav></section>
+    <section id="link-health-panel" role="tabpanel" aria-labelledby="sidebar-link-health" hidden><div class="backlinks-header"><span>Link health</span><button id="refresh-link-health" type="button" aria-label="Refresh link health" title="Refresh link health">↻</button></div><p id="link-health-status" role="status">Open a folder to check its note links.</p><p id="link-health-warning" role="status"></p><nav id="link-health" aria-label="Link issues" tabindex="-1"></nav></section>
   </aside>
   <div id="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Sidebar width" title="Drag to resize; double-click to reset" tabindex="0"></div><section class="pane source-pane"><h2>Markdown</h2>
       <div id="format-toolbar" role="group" aria-label="Formatting">

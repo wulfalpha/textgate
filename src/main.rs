@@ -5,6 +5,7 @@ mod documents;
 mod full_text_search;
 mod images;
 mod launch;
+mod link_health;
 mod markdown;
 mod missing_notes;
 mod note_links;
@@ -16,6 +17,7 @@ mod spelling;
 mod themes;
 mod watching;
 mod workspace;
+mod workspace_scan;
 
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
@@ -79,6 +81,7 @@ fn main() {
             markdown::note_heading_line,
             note_links::resolve_note_link,
             backlinks::workspace_backlinks,
+            link_health::workspace_link_health,
             quick_search::search_workspace_notes,
             full_text_search::search_workspace_text,
             rename_links::prepare_note_rename,
