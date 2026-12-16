@@ -48,7 +48,11 @@ These remain candidates rather than a promise to fit everything into 0.2.1:
 case-insensitive matches, line context, unsaved named-buffer precedence and
 match selection. It uses a read-only scan with explicit limits and no persistent
 index. See [Search Folder](README.md#search-folder-development) for behavior.
-Native desktop smoke testing remains pending; this is not in 0.2.0 packages.
+User smoke testing confirmed Search Folder works on macOS and Linux, and both
+the menu command and Ctrl+Shift+F work on Windows. These confirmations cover
+opening and using search, not every conflict, refresh or recovery edge case.
+See the [validation record](docs/testing-full-text-search.md). This is not in
+published 0.2.0 packages.
 
 ## Already implemented
 
