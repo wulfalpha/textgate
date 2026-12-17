@@ -54,7 +54,8 @@ published 0.2.0 packages.
 **Read-only link health** is implemented in the working source: missing note
 links, ambiguous IDs, duplicate-ID files and explicit incomplete-scan warnings.
 Issue clicks navigate to source without repairs. See [Link Health](README.md#link-health-development).
-Native smoke testing remains pending.
+User smoke testing confirmed Link Health works on Linux, macOS and Windows.
+See the [validation record](docs/testing-link-health.md) for the exact scope.
 
 ## Already implemented
 

@@ -18,7 +18,17 @@ creates the missing target.
   in the new folder. Refresh after an external edit should show current results.
 - Narrow the sidebar and use its arrow keys to navigate all four views.
 
-Native platform results have not yet been recorded.
+## User confirmations
+
+The user confirmed Link Health works on Linux and macOS on 2026-12-16,
+and on Windows on 2026-12-17. These are basic native functionality confirmations;
+the individual smoke-check cases above were not separately reported as passed.
+The exact locally tested build revisions were not independently checked.
+
+Feature commit `72dce56` passed hosted Checks on Linux, macOS and Windows
+([CI run](https://github.com/wulfalpha/textgate/actions/runs/49713673564)).
+Local validation passed the JavaScript suite, 112 Rust tests (110 unit and two
+CLI), production build, Clippy, formatting and version checks.
 
 ## Automated coverage
 
