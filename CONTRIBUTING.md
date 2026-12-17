@@ -31,6 +31,9 @@ lockfiles, and `docs/releases/<version>.md`. `npm run check:version` checks the 
 version fields; the Release workflow also requires an exact matching `v` tag.
 For a local tag check, set `RELEASE_TAG` to the proposed tag when running it.
 
+See [document-preservation tests](docs/testing-document-preservation.md) for the
+seeded byte-preservation suite and failure replay instructions.
+
 For changes to editor behavior, open `examples/markdown-demo.md` in the desktop
 app and check Live/Source switching, Vim editing, undo/redo, save/reopen, and
 unsaved-change prompts. Include a regression test for content-preservation fixes.

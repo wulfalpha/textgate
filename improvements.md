@@ -17,10 +17,7 @@ See [contributor guidance](CONTRIBUTING.md) for the preservation requirements.
 
 These suggestions need their own scope and acceptance criteria before implementation.
 
-1. **Broader preservation tests.** Add randomized edit, undo, redo and save
-   sequences for Unicode, BOM and mixed line endings. Check that targeted link
-   edits preserve unrelated bytes and that undo restores the original content.
-2. **Workspace performance measurements.** Measure search and backlink refresh
+1. **Workspace performance measurements.** Measure search and backlink refresh
    on large folders before changing scan or cache behavior. Quick search currently
    scans the shared inventory per query. Measure desktop startup before treating
    the frontend bundle-size warning as an optimization requirement.
@@ -56,6 +53,11 @@ links, ambiguous IDs, duplicate-ID files and explicit incomplete-scan warnings.
 Issue clicks navigate to source without repairs. See [Link Health](README.md#link-health-development).
 User smoke testing confirmed Link Health works on Linux, macOS and Windows.
 See the [validation record](docs/testing-link-health.md) for the exact scope.
+
+**Document-preservation coverage** now includes fixed-seed edit, normalization,
+undo/redo and targeted-link-patch sequences. They exposed a CR-only rename
+scanner issue; parsing an LF view with original-source offset mapping fixes it
+without rewriting documents. See the [test design and replay guide](docs/testing-document-preservation.md).
 
 ## Already implemented
 
