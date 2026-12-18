@@ -10,7 +10,24 @@ export async function renameCandidates(sources) {
   let count = 0;
   for (const source of sources) {
     const bom = source.text.startsWith('\ufeff') ? 1 : 0;
-    const text = source.text.slice(bom);
+    const raw = source.text.slice(bom);
+    // Lezer treats LF/CRLF as line breaks but not lone CR. Parse an LF view and
+    // map every destination boundary back to the untouched source. Retain only
+    // the CRLF positions: lone CR has the same UTF-16 width as its LF view.
+    const extra = [];
+    const text = raw.replace(/\r\n?/g, (ending, offset) => {
+      if (ending.length === 2) extra.push(offset - extra.length);
+      return '\n';
+    });
+    const sourceOffset = (offset) => {
+      let low = 0, high = extra.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (extra[middle] < offset) low = middle + 1;
+        else high = middle;
+      }
+      return bom + offset + low;
+    };
     const parse = markdown.startParse(text);
     let tree;
     while (!tree) {
@@ -32,7 +49,7 @@ export async function renameCandidates(sources) {
       while (from < to && /\s/.test(text[from])) from++;
       while (to > from && /\s/.test(text[to - 1])) to--;
       if (++count > 100_000) throw new Error('Too many link destinations for a complete rename preview.');
-      spans.push({ from: from + bom, to: to + bom, wiki, reference: node.name === 'LinkReference' });
+      spans.push({ from: sourceOffset(from), to: sourceOffset(to), wiki, reference: node.name === 'LinkReference' });
       return false;
     } });
     files.push({ key: source.key, spans });

@@ -1697,6 +1697,48 @@ mod tests {
             .collect()
     }
     #[test]
+    fn reference_rename_preserves_cr_crlf_lf_and_excluded_code_bytes() {
+        for ending in ["\r", "\r\n", "\n"] {
+            let dir = tempfile::tempdir().unwrap();
+            let docs = setup(dir.path());
+            let old = dir.path().join("Old.md");
+            fs::write(&old, "# Old").unwrap();
+            let source = dir.path().join("source.md");
+            let text = format!(
+                "\u{feff}{}",
+                [
+                    "😀 [one][ref] [two][ref]",
+                    "",
+                    "[ref]: <Old.md> \"Keep title\"",
+                    "",
+                    "```md",
+                    "[[Ignored]] [Code](Old.md)",
+                    "```",
+                    "tail  "
+                ]
+                .join(ending)
+            );
+            fs::write(&source, &text).unwrap();
+            let cp = checkpoint(vec![]);
+            let mut plan = prepare(&docs, &old, "New.md", cp.clone(), None).unwrap();
+            let candidates = spans(&plan, &[("Old.md", false, true)]);
+            let preview = finalize(&mut plan, &docs, candidates).unwrap();
+            assert!(preview.issues.is_empty(), "{:?}", preview.issues);
+            assert_eq!(preview.files.len(), 1);
+            assert_eq!(fs::read(&source).unwrap(), text.as_bytes());
+            let journal = dir.path().join("private/rename.json");
+            let session = dir.path().join("private/session.json");
+            begin(&plan, &docs, cp, true, &journal, &session).unwrap();
+            let result = step(&docs, &journal, &plan.token).unwrap();
+            assert!(result.error.is_none(), "{:?}", result.error);
+            assert_eq!(result.pending, 0);
+            assert_eq!(
+                fs::read(&source).unwrap(),
+                text.replacen("Old.md", "New.md", 1).as_bytes()
+            );
+        }
+    }
+    #[test]
     fn preview_preserves_ids_aliases_fragments_bom_and_mixed_endings_and_writes_only_after_rename()
     {
         let dir = tempfile::tempdir().unwrap();

@@ -12,3 +12,15 @@ test('rename spans select parsed destinations, reference definitions once, and p
   for (const span of [...files[0].spans].reverse()) changed = changed.slice(0, span.from) + 'NEW' + changed.slice(span.to);
   assert.equal(changed, text.replace('Old%20note.md#part', 'NEW').replace('Old note#part', 'NEW').replace('Old%20note.md>', 'NEW>'));
 });
+
+
+test('CR-only rename scanning finds reference destinations and excludes code with original offsets', async () => {
+  for (const eol of ['\r', '\r\n', '\n']) {
+    const text = '\ufeff' + ['😀 [one][ref]', '', '[ref]: <Old.md>', '', '```md', '[[Ignored]] [Code](Old.md)', '```'].join(eol);
+    const spans = (await renameCandidates([{ key: 1, text }]))[0].spans;
+    assert.equal(spans.length, 1);
+    assert.equal(spans[0].from, text.indexOf('Old.md'));
+    assert.equal(spans[0].to, text.indexOf('Old.md') + 'Old.md'.length);
+    assert.equal(text.slice(spans[0].from, spans[0].to), 'Old.md');
+  }
+});
