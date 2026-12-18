@@ -24,7 +24,7 @@ or `tests.rs` inside a folder module.
 | App entry, command registration | `main.rs` | `main.js` (wiring; see below), `app-keys.js` (F6, tab and Ctrl/Cmd shortcuts) |
 | Open, save, conflict checks, atomic writes | `documents/` | `document-store.js`, `document-format.js` (BOM, line endings), `document-opener.js` |
 | CLI args, OS open requests, startup queue | `launch.rs` | `external-open.js`, `action-runner.js` |
-| Workspace folder, scoped file listing | `workspace.rs`, `workspace_scan.rs` | `file-tree.js`, `sidebar-width.js` |
+| Workspace folder, scoped file listing | `workspace.rs`, `workspace_scan.rs` | `file-tree.js`, `workspace-actions.js` (open folder, new, rename, trash, tree menu), `sidebar.js` (panel switcher), `sidebar-width.js` |
 | Disk change detection | `watching.rs` | `disk-monitor.js` (polling), `disk-sync.js` (warning, reloads) |
 | Session recovery checkpoints | `recovery.rs` | `session-recovery.js` (checkpoint timing), `session.js` (capture, restore) |
 | Preview rendering | `markdown.rs` (comrak) | `markdown.js` (sanitize, outline), `markdown-structure.js` |
@@ -60,10 +60,11 @@ the function you need, or start from these outlines.
   `saving.rs` (atomic, conflict-checked saves, `rename_new`), `registry.rs`
   (`impl Documents`: slots, grants, baselines); `tests.rs`.
 - `src/workspace.rs` (~850 lines, tests from ~579).
-- `web/main.js` (~1000 lines): start-up wiring and shared editor state.
-  Editor state and refresh (~65–300) → tab open/close (~280–340) → file tree
-  and workspace actions (~345–585) → editor extensions and open/save
-  (~590–725) → toggles and toolbar (~725–970) → session and start-up (~970–end).
+- `web/main.js` (~800 lines): start-up wiring and shared editor state.
+  Editor state, preview and quit (~65–260) → tab open/close (~260–340) →
+  wiring of the tab bar, file tree, workspace, rename, sidebar and disk modules
+  (~340–385) → editor extensions, open, search and save (~385–515) → toggles,
+  keys and toolbar (~515–760) → session and start-up (~760–end).
   Features live in their own modules, each a `create…` factory that receives
   what it uses; values defined later in `main.js` are passed as functions.
 
