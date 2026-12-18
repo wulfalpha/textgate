@@ -275,6 +275,32 @@ cursor and exposes their original Markdown when edited. Images are limited to
 images and SVG are not loaded. Preview → Refresh rereads changed image files.
 See [image behavior and limits](docs/plans/0.1.7-local-images.md).
 
+## Link health (development)
+
+Choose **View → Link Health** or the sidebar's **Health** tab to inspect note
+links across the open folder. The view lists missing note targets, links with
+ambiguous IDs, and the files sharing each duplicate ID. Targets outside granted
+folders and targets that cannot be checked are identified separately.
+
+Click an issue to open its source at the link, or open a file sharing an ID.
+Existing tabs keep their unsaved text and undo history. This is a read-only
+report: it never creates missing notes, changes IDs or repairs links. Named open
+buffers take precedence over disk contents, including deleted-but-open sources.
+
+The report uses the same Markdown/wiki-link parsing and path resolution as
+navigation and backlinks. Code, front matter, images, web links, unsupported
+file types and heading-only links are outside this report; heading fragments
+inside a target note are not checked. A link to a missing note remains missing
+even if that target has an unsaved, deleted-but-open tab.
+
+Refresh, focus and periodic checks reconcile disk changes while the panel is
+visible. Changed buffers and folders invalidate stale results, and opening a
+result checks its source context. Partial scans are labeled explicitly. Limits
+are 100,000 inventory entries, 4 MiB per note, 64 MiB of source data, 5,000 links
+per note, 100,000 links checked and 500 displayed issues. Incomplete inventories
+skip ID-link checks rather than guessing uniqueness. No index is written to the
+workspace. This feature is in source development, not published 0.2.0 packages.
+
 ## Spell checking
 
 **View → Check spelling** underlines misspelled words using the operating

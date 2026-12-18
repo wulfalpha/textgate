@@ -2,6 +2,7 @@ import { setupThemes } from './themes.js';
 import { setupMenus, appDialogOpen } from './menus.js';
 import { askQuickSearch } from './quick-search.js';
 import { captureSearch, openSearchMatch } from './full-text-search.js';
+import { renderLinkHealth, openHealthIssue } from './link-health.js';
 import packageInfo from '../package.json' with { type: 'json' };
 import { syntaxHighlighting } from '@codemirror/language';
 import { fencedLanguage } from './source-language.js';
@@ -78,6 +79,7 @@ let previewPromise = null;
 let sessionRecovery = null;
 let diskMonitor = null;
 let backlinks = null;
+let linkHealth = null;
 let watchWarning = '';
 const details = createDocumentDetails();
 const vimMode = new Compartment();
@@ -113,6 +115,7 @@ const previewVisible = () => mode === 'source' && $('toggle-preview').getAttribu
 
 function refresh() {
   backlinks?.invalidate();
+  linkHealth?.invalidate();
   refreshDiskWarning();
   updateEditorStatus();
   renderTabs();
@@ -734,8 +737,8 @@ async function showLaunchedFolder(workspace) {
 }
 // Sidebar selection is remembered on this device.
 function showSidebar(view, { focus = false } = {}) {
-  if (!['files', 'outline', 'backlinks'].includes(view)) view = 'outline';
-  for (const [name, tab, panel, item] of [['files', 'sidebar-files', 'files-panel', 'view-files'], ['outline', 'sidebar-outline', 'outline-panel', 'view-outline'], ['backlinks', 'sidebar-backlinks', 'backlinks-panel', 'view-backlinks']]) {
+  if (!['files', 'outline', 'backlinks', 'link-health'].includes(view)) view = 'outline';
+  for (const [name, tab, panel, item] of [['files', 'sidebar-files', 'files-panel', 'view-files'], ['outline', 'sidebar-outline', 'outline-panel', 'view-outline'], ['backlinks', 'sidebar-backlinks', 'backlinks-panel', 'view-backlinks'], ['link-health', 'sidebar-link-health', 'link-health-panel', 'view-link-health']]) {
     const shown = name === view;
     $(tab).setAttribute('aria-selected', String(shown));
     $(tab).tabIndex = shown ? 0 : -1;
@@ -745,15 +748,17 @@ function showSidebar(view, { focus = false } = {}) {
   try {
     storage?.setItem('textgate.sidebar.v2', view);
     // Older builds only understand Files/Outline; keep their fallback usable.
-    storage?.setItem('textgate.sidebar', view === 'backlinks' ? 'outline' : view);
+    storage?.setItem('textgate.sidebar', ['backlinks', 'link-health'].includes(view) ? 'outline' : view);
   } catch { /* keep it for this session */ }
   backlinks?.invalidate();
+  linkHealth?.invalidate();
   if (focus) focusSidebar();
 }
-const sidebarView = () => ['files', 'outline', 'backlinks'].find((name) => $(`sidebar-${name}`).getAttribute('aria-selected') === 'true') ?? 'outline';
+const sidebarView = () => ['files', 'outline', 'backlinks', 'link-health'].find((name) => $(`sidebar-${name}`).getAttribute('aria-selected') === 'true') ?? 'outline';
 function focusSidebar() {
   if (sidebarView() === 'outline') ($('outline').querySelector('button') ?? $('outline')).focus();
   else if (sidebarView() === 'backlinks') ($('backlinks').querySelector('button') ?? $('backlinks')).focus();
+  else if (sidebarView() === 'link-health') ($('link-health').querySelector('button') ?? $('link-health')).focus();
   else if (fileTree.root) fileTree.focus();
   else $('open-folder-here').focus();
 }
@@ -785,10 +790,13 @@ $('sidebar-outline').onclick = () => showSidebar('outline');
 $('sidebar-backlinks').onclick = () => showSidebar('backlinks');
 $('view-backlinks').onclick = () => showSidebar('backlinks', { focus: true });
 $('refresh-backlinks').onclick = () => backlinks?.refresh();
+$('sidebar-link-health').onclick = () => showSidebar('link-health');
+$('view-link-health').onclick = () => showSidebar('link-health', { focus: true });
+$('refresh-link-health').onclick = () => linkHealth?.refresh();
 document.querySelector('.sidebar-switch').addEventListener('keydown', (event) => {
   if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
   event.preventDefault();
-  const views = ['files', 'outline', 'backlinks'];
+  const views = ['files', 'outline', 'backlinks', 'link-health'];
   const next = views[(views.indexOf(sidebarView()) + (event.key === 'ArrowRight' ? 1 : views.length - 1)) % views.length];
   showSidebar(next);
   $(`sidebar-${next}`).focus();
@@ -1110,6 +1118,7 @@ for (const part of ['preview', 'outline']) {
     document.querySelector('main').classList.toggle(`hide-${part}`, !show);
     view.requestMeasure();
     backlinks?.invalidate();
+    linkHealth?.invalidate();
     refreshPreview();
   };
 }
@@ -1462,6 +1471,35 @@ backlinks = createBacklinks({
       view.focus();
     }) }, state),
 });
+// Reuse the snapshot-aware background refresh controller used by backlinks.
+let healthSnapshot = null;
+linkHealth = createBacklinks({
+  visible: () => sidebarView() === 'link-health' && !document.querySelector('main').classList.contains('hide-outline'),
+  capture: () => {
+    if (!fileTree.root) throw new Error('Open a folder to check its note links.');
+    return captureSearch({ root: () => fileTree.root, tabs, stateOf });
+  },
+  query: async (snapshot) => {
+    if (!isTauri()) throw new Error('Run the desktop app to check workspace links.');
+    const buffers = await Promise.all(snapshot.frozen.filter(({ path }) => path).map(async ({ tab, doc }) =>
+      ({ document: await tab.file.id(), contents: doc.toString() })));
+    const result = await invoke('workspace_link_health', { workspace: snapshot.workspace.path, buffers });
+    if (snapshot.unchanged()) healthSnapshot = snapshot;
+    return result;
+  },
+  render: (state) => renderLinkHealth({ document, container: $('link-health'), status: $('link-health-status'), warning: $('link-health-warning'),
+    open: (entry) => run(async () => {
+      if (!healthSnapshot?.unchanged()) { linkHealth.refresh(); throw new Error('The notes changed. Refresh Link Health.'); }
+      await openHealthIssue(entry, { findOpen: tabWithDocument, show: showTab, open: openFile, current: () => view.state.doc,
+        select: (selection) => {
+          view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.anchor, { y: 'center' }) });
+          view.focus();
+        },
+      });
+    }) }, state),
+});
+window.addEventListener('focus', () => linkHealth.refresh());
+window.addEventListener('pagehide', () => linkHealth.dispose());
 window.addEventListener('focus', () => backlinks.refresh());
 window.addEventListener('pagehide', () => backlinks.dispose());
 

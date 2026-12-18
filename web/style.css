@@ -45,7 +45,7 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 header { height: 64px; display: flex; align-items: center; padding: 0 24px; gap: 12px; border-bottom: 1px solid var(--tg-border); }
 header strong { font-size: 18px; letter-spacing: -.5px; } header strong span { color: var(--tg-muted); margin-left: 12px; }
 #filename { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #dirty { color: var(--tg-warning); }
-#preview:focus-visible, #outline:focus-visible, #backlinks:focus-visible { outline: 2px solid var(--tg-focus); outline-offset: -2px; }
+#preview:focus-visible, #outline:focus-visible, #backlinks:focus-visible, #link-health:focus-visible { outline: 2px solid var(--tg-focus); outline-offset: -2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 header nav { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
 button { font: inherit; font-size: 12px; color: inherit; background: transparent; border: 1px solid var(--tg-border); border-radius: 5px; padding: 7px 12px; cursor: pointer; }
@@ -221,15 +221,15 @@ main[data-mode="source"] #format-toolbar { display: none; }
 .tab-close:hover { color: var(--tg-text); }
 
 /* Sidebar: Files and Outline views, switched at the top like the pane headings. */
-.sidebar-switch { display: flex; gap: 2px; height: 42px; align-items: center; }
+.sidebar-switch { display: flex; flex-wrap: wrap; gap: 2px; min-height: 42px; align-items: center; }
 .sidebar-switch button { border: 0; padding: 4px 5px; font-size: 10px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--tg-muted); }
 .sidebar-switch button[aria-selected="true"] { color: var(--tg-text); box-shadow: inset 0 -2px 0 var(--tg-accent); border-radius: 0; }
 .backlinks-header { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
-#backlinks-status, #backlinks-warning { font-size: 12px; color: var(--tg-muted); overflow-wrap: anywhere; }
-#backlinks-warning:empty { display: none; }
-#backlinks button { display: block; width: 100%; margin: 5px 0; padding: 8px; text-align: left; overflow-wrap: anywhere; }
-#backlinks button span { display: block; }
-#backlinks button span + span { margin-top: 4px; font-size: 12px; color: var(--tg-muted); }
+#backlinks-status, #backlinks-warning, #link-health-status, #link-health-warning { font-size: 12px; color: var(--tg-muted); overflow-wrap: anywhere; }
+#backlinks-warning:empty, #link-health-warning:empty { display: none; }
+#backlinks button, #link-health button { display: block; width: 100%; margin: 5px 0; padding: 8px; text-align: left; overflow-wrap: anywhere; }
+#backlinks button span, #link-health button span { display: block; }
+#backlinks button span + span, #link-health button span + span { margin-top: 4px; font-size: 12px; color: var(--tg-muted); }
 .files-header { display: flex; align-items: center; gap: 4px; padding: 0 0 6px 10px; font-size: 12px; font-weight: 600; }
 #workspace-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #refresh-files { border: 0; padding: 2px 8px; font-size: 14px; }
