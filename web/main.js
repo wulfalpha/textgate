@@ -1,12 +1,12 @@
 import { setupThemes } from './themes.js';
-import { setupMenus, appDialogOpen } from './menus.js';
+import { setupMenus } from './menus.js';
+import { createAppKeys } from './app-keys.js';
 import { askQuickSearch } from './quick-search.js';
 import { captureSearch, openSearchMatch } from './full-text-search.js';
-import { renderLinkHealth, openHealthIssue } from './link-health.js';
 import packageInfo from '../package.json' with { type: 'json' };
 import { syntaxHighlighting } from '@codemirror/language';
 import { fencedLanguage } from './source-language.js';
-import { indentWithTab, isolateHistory, undo, redo, undoDepth, redoDepth } from '@codemirror/commands';
+import { indentWithTab, undo, redo, undoDepth, redoDepth } from '@codemirror/commands';
 import { openSearchPanel } from '@codemirror/search';
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
@@ -27,19 +27,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open, save, confirm, message as messageDialog } from '@tauri-apps/plugin-dialog';
 import { createDocumentStore } from './document-store.js';
-import { createTabs, fileName, tabLabels } from './tabs.js';
+import { createTabs, fileName } from './tabs.js';
+import { createTabBar } from './tab-bar.js';
 import { createFileTree } from './file-tree.js';
 import { setupSidebarWidth } from './sidebar-width.js';
 import { createActionRunner } from './action-runner.js';
-import { createSessionRecovery } from './session-recovery.js';
-import { wikiLinks, noteLinkAt, splitNoteLink, wikiLinkTarget, wikiIdDestination } from './note-links.js';
+import { createSession } from './session.js';
+import { wikiLinks, noteLinkAt } from './note-links.js';
 import { noteIdCandidates } from './note-ids.js';
-import { askMissingNote } from './missing-notes.js';
-import { scanRenameCandidates } from './rename-links.js';
-import { askRenamePreview, renameTransaction } from './rename-dialog.js';
-import { createBacklinks, renderBacklinks, openBacklink } from './backlinks.js';
-import { createDiskMonitor, reloadDiskTab } from './disk-monitor.js';
-import { encodeDocument, decodeDocument, defaultFormat, lineEndingLabel, documentFormat, preserveDocumentFormat, sameDocumentFormat, normalizeLineEndings, snapshotDocument } from './document-format.js';
+import { createLinkFollower } from './link-follower.js';
+import { askName } from './name-dialog.js';
+import { createNoteRename } from './note-rename.js';
+import { createWorkspacePanels } from './workspace-panels.js';
+import { createDiskMonitor } from './disk-monitor.js';
+import { createDiskSync } from './disk-sync.js';
+import { encodeDocument, defaultFormat, lineEndingLabel, documentFormat, preserveDocumentFormat, sameDocumentFormat, normalizeLineEndings, snapshotDocument } from './document-format.js';
 import { createRenderer } from './markdown.js';
 import { createDocumentDetails, updateOutline, detailsDelay, largeDocument } from './document-details.js';
 import { livePreview } from './live-preview.js';
@@ -336,74 +338,11 @@ async function closeTab(tab = tabs.active) {
   if (tabs.list.includes(tab)) return closeApprovedTab(tab);
   return true;
 }
-// The tab bar is rebuilt only when a label, unsaved marker or the active tab changes.
-let tabBarKey = '';
-function renderTabs() {
-  const labels = tabLabels(tabs.list);
-  const entries = tabs.list.map((tab) => ({ tab, label: labels.get(tab), changed: dirty(tab), active: tab === tabs.active }));
-  const key = JSON.stringify(entries.map(({ tab, label, changed, active }) => [tab.id, label, tab.path, changed, active]));
-  if (key === tabBarKey) return;
-  tabBarKey = key;
-  markFiles();
-  const bar = $('tabbar');
-  const focused = bar.contains(document.activeElement);
-  const element = (tag, attributes, ...children) => {
-    const node = document.createElement(tag);
-    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-    node.append(...children);
-    return node;
-  };
-  bar.replaceChildren(...entries.map(({ tab, label, changed, active }) => element('div', { class: `tab-item${active ? ' active' : ''}`, role: 'presentation', 'data-tab': tab.id },
-    element('button', { class: 'tab', role: 'tab', id: `tab-${tab.id}`, 'aria-selected': String(active), 'aria-controls': 'editor', tabindex: active ? '0' : '-1', title: tab.deleted ? `${tab.path} (moved to the trash; save to recreate)` : tab.path ?? 'Not saved yet' },
-      element('span', { class: 'tab-label' }, label),
-      ...(changed ? [element('span', { class: 'tab-dirty', 'aria-hidden': 'true' }, '●'), element('span', { class: 'visually-hidden' }, ', unsaved changes')] : [])),
-    element('button', { class: 'tab-close', tabindex: '-1', 'aria-label': `Close ${label}`, title: 'Close tab' }, '×'))));
-  const current = $(`tab-${tabs.active.id}`);
-  if (focused) current.focus();
-  current.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-}
-const tabFor = (target) => tabs.list.find((tab) => String(tab.id) === target.closest('[data-tab]')?.dataset.tab);
-$('tabbar').addEventListener('click', (event) => {
-  const tab = tabFor(event.target);
-  if (!tab) return;
-  if (event.target.closest('.tab-close')) run(() => closeTab(tab));
-  else showTab(tab);
-});
-// Middle-click closes, as in browsers.
-$('tabbar').addEventListener('auxclick', (event) => {
-  const tab = event.button === 1 && tabFor(event.target);
-  if (tab) { event.preventDefault(); run(() => closeTab(tab)); }
-});
-$('tabbar').addEventListener('mousedown', (event) => { if (event.button === 1) event.preventDefault(); });
-// Arrow keys move between tabs and show each one; Delete closes; Enter or
-// Escape returns to the editor.
-$('tabbar').addEventListener('keydown', (event) => {
-  const tab = tabFor(event.target);
-  if (!tab) return;
-  const list = tabs.list;
-  const at = list.indexOf(tab);
-  const target = { ArrowLeft: list[(at + list.length - 1) % list.length], ArrowRight: list[(at + 1) % list.length], Home: list[0], End: list.at(-1) }[event.key];
-  if (target) {
-    showTab(target, { focus: false });
-    renderTabs();
-    $(`tab-${target.id}`).focus();
-  } else if (event.key === 'Delete') run(() => closeTab(tab));
-  else if (['Enter', ' ', 'Escape'].includes(event.key)) { showTab(tab); view.focus(); }
-  else return;
-  event.preventDefault();
-});
-const mac = /Mac/.test(navigator.platform);
-// Tab switching keys, as in browsers: Ctrl+Tab and Ctrl+PageDown/PageUp, plus
-// Cmd+Shift+] / [ on macOS; Ctrl/Cmd+1-8 go to a tab and 9 to the last.
-function tabShortcut(event) {
-  const mod = mac ? event.metaKey : event.ctrlKey;
-  if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') return tabs.step(event.shiftKey ? -1 : 1);
-  if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && ['PageDown', 'PageUp'].includes(event.key)) return tabs.step(event.key === 'PageDown' ? 1 : -1);
-  if (mac && event.metaKey && event.shiftKey && !event.altKey && ['BracketRight', 'BracketLeft'].includes(event.code)) return tabs.step(event.code === 'BracketRight' ? 1 : -1);
-  const digit = /^Digit([1-9])$/.exec(event.code);
-  if (mod && digit && !event.shiftKey && !event.altKey) return tabs.at(Number(digit[1])) ?? tabs.active;
-  return null;
-}
+const tabBar = createTabBar({ document, bar: $('tabbar'), tabs, dirty, show: showTab,
+  close: (tab) => closeTab(tab), run: (action) => run(action), focusEditor: () => view.focus(),
+  beforeRender: () => markFiles() });
+const renderTabs = () => tabBar.render();
+const tabShortcut = (event) => tabBar.shortcut(event);
 // The file browser: the workspace folder's Markdown and text files.
 const fileTree = createFileTree({
   container: $('file-tree'),
@@ -424,48 +363,11 @@ function openFolders(workspace) {
     return stored?.root === workspace?.path && Array.isArray(stored.paths) ? stored.paths.filter((path) => typeof path === 'string') : [];
   } catch { return []; }
 }
-// Asks for a name in an app dialog. `submit(name)` may throw to show why and
-// keep the dialog open; resolves with its result, or null if cancelled.
-function askName({ title, label = 'Name', value = '', hint = '', action = 'Create', selection = null, submit }) {
-  const dialog = $('name-dialog');
-  $('name-title').textContent = title;
-  $('name-label').textContent = label;
-  $('name-hint').textContent = hint;
-  $('name-submit').textContent = action;
-  $('name-error').textContent = '';
-  $('name-input').value = value;
-  return new Promise((resolve) => {
-    let settled = false;
-    let busy = false;
-    const done = (result) => {
-      if (settled) return;
-      settled = true;
-      $('name-form').onsubmit = $('name-cancel').onclick = null;
-      dialog.removeEventListener('close', cancelled);
-      if (dialog.open) dialog.close();
-      resolve(result);
-    };
-    const cancelled = () => done(null);
-    $('name-form').onsubmit = async (event) => {
-      event.preventDefault();
-      if (busy) return;
-      busy = true;
-      try { done(await submit($('name-input').value)); }
-      catch (error) { $('name-error').textContent = error?.message ?? String(error); busy = false; }
-    };
-    $('name-cancel').onclick = cancelled;
-    dialog.addEventListener('close', cancelled);
-    dialog.showModal();
-    $('name-input').focus();
-    if (selection) $('name-input').setSelectionRange(...selection);
-    else $('name-input').select();
-  });
-}
 // A new empty file opens in a tab; a new folder is selected in the tree.
 async function newEntry(kind, folder = fileTree.folderForNew()) {
   if (!folder) { $('status').textContent = 'Open a folder first.'; return; }
   const where = folder === fileTree.root.path ? fileTree.root.name : fileName(folder);
-  const path = await askName({
+  const path = await askName(document, {
     title: `New ${kind} in ${where}`,
     hint: kind === 'file' ? '.md is added unless the name ends in .md, .markdown or .txt.' : '',
     submit: (name) => invoke('create_entry', { folder, name, kind }),
@@ -486,7 +388,7 @@ async function newNote() {
     await openFolder();
     if (!fileTree.root) return;
   }
-  const path = await askName({
+  const path = await askName(document, {
     title: `New note in ${fileTree.root.name}`,
     label: 'Title',
     hint: 'Named with a timestamp ID, such as 202611071530 Title.md. Leave blank for an ID-only name.',
@@ -506,7 +408,7 @@ async function renameEntry(target) {
   if (!target.folder) return renameNote(target);
   const current = fileName(target.path);
   const dot = target.folder ? -1 : current.lastIndexOf('.');
-  const result = await askName({
+  const result = await askName(document, {
     title: `Rename ${current}`,
     value: current,
     action: 'Rename',
@@ -535,132 +437,10 @@ async function renameEntry(target) {
   fileTree.select(result.path, { focus: true });
   $('status').textContent = `Renamed to ${fileName(result.path)}`;
 }
-// File renames have a reviewed operation; folder renames keep their existing
-// path-following behavior without initiating recursive link rewrites.
-function frozenRenameEditors() {
-  const snapshots = tabs.list.map((tab) => ({ tab, path: tab.path, snapshot: snapshotDocument(stateOf(tab)) }));
-  return () => snapshots.length === tabs.list.length && snapshots.every(({ tab, path, snapshot }) =>
-    tabs.list.includes(tab) && tab.path === path && snapshotDocument(stateOf(tab)).eq(snapshot));
-}
-async function renameCheckpoint() { return { ...await captureSession(), closed: false }; }
-async function parsedRename(scan) {
-  let candidates, parseError;
-  try { candidates = await scanRenameCandidates(scan.sources); }
-  catch (error) { parseError = error; candidates = scan.sources.map(({ key }) => ({ key, spans: [] })); }
-  const preview = await invoke('preview_note_rename', { token: scan.token, candidates });
-  if (parseError) preview.issues.unshift(`Destination parsing failed; Rename Only is available. ${parseError?.message ?? parseError}`);
-  return preview;
-}
-async function applyNativeRenamePaths(renamed) {
-  if (!renamed) return;
-  for (const [id, path] of renamed.documents) {
-    const tab = await tabWithDocument(id);
-    if (tab) tab.path = path;
-  }
-  revealed = tabs.active.path;
-  invalidateImageContext(); refresh();
-  await fileTree.refresh(); fileTree.select(renamed.path);
-}
-async function renameStopped(token, reason, previous) {
-  try { return { ...previous, ...await invoke('stop_note_rename', { token, reason }) }; }
-  catch (error) { return { ...previous, error: `${reason} Progress could not be updated: ${error?.message ?? error}. The existing recovery record was retained.` }; }
-}
-async function applyReviewedRename(preview, update, { stopped, progress }) {
-  const unchanged = frozenRenameEditors();
-  const checkpoint = await renameCheckpoint();
-  if (!unchanged()) throw new Error('Editor contents changed. Rebuild the preview.');
-  progress('Checking the preview and preserving drafts before renaming…');
-  let result;
-  try { result = await invoke('begin_note_rename', { token: preview.token, checkpoint, update }); }
-  catch (error) {
-    const pending = await invoke('pending_note_rename');
-    if (!pending || pending.token !== preview.token) throw error;
-    if (pending.rename_done) await applyNativeRenamePaths({ path: pending.to, documents: pending.documents });
-    return { ...pending, error: String(error), patches: [], editor_files: [], written_files: [], pending_files: [] };
-  }
-  const renamed = result.renamed;
-  let transactions;
-  try {
-    if (!unchanged()) throw new Error('Editor contents changed during rename. Link patches were not applied.');
-    const targets = await Promise.all(result.patches.map(async (patch) => ({ patch, tab: await tabWithDocument(patch.document) })));
-    if (!unchanged()) throw new Error('The editor tab list changed during rename.');
-    transactions = targets.map(({ patch, tab }) => {
-      if (!tab) throw new Error('A source tab closed during rename.');
-      return { tab, transaction: renameTransaction(stateOf(tab), patch.edits) };
-    });
-  } catch (error) {
-    await applyNativeRenamePaths(renamed);
-    await sessionRecovery?.commit();
-    return { ...await renameStopped(result.token, String(error), result), editor_files: [] };
-  }
-  for (const { tab, transaction } of transactions) {
-    if (tab === tabs.active) view.dispatch(transaction);
-    else { tab.state = transaction.state; tab.scroll = null; }
-  }
-  await applyNativeRenamePaths(renamed); refresh();
-  if (!sessionRecovery || !await sessionRecovery.commit()) return renameStopped(result.token, 'Recovery checkpointing failed. Remaining disk updates were stopped.', result);
-  const stableEditors = frozenRenameEditors();
-  while (result.pending && !result.error) {
-    if (stopped() || !stableEditors()) return renameStopped(result.token, stopped()
-      ? 'Stopped after the current step. Completed changes were retained; pending files were not changed.'
-      : 'An editor changed. Remaining updates stopped without overwriting it.', result);
-    progress(`${result.written} closed files written; ${result.pending} remaining. Open-note link edits remain unsaved.`);
-    try { result = await invoke('step_note_rename', { token: result.token }); }
-    catch (error) { return renameStopped(result.token, `A file update could not be confirmed: ${error?.message ?? error}`, result); }
-  }
-  return result;
-}
-let pendingRename = null;
-async function updateRenameWarning() {
-  if (!isTauri()) return;
-  try {
-    pendingRename = await invoke('pending_note_rename');
-    $('rename-recovery-warning').hidden = !pendingRename;
-    if (pendingRename) $('rename-recovery-text').textContent = `Rename record: ${fileName(pendingRename.from)} → ${fileName(pendingRename.to)}. ${pendingRename.written} files written; ${pendingRename.pending} pending. ${pendingRename.error ?? 'Review before retrying; no pending writes run automatically.'}`;
-  } catch (error) {
-    pendingRename = null; $('rename-recovery-warning').hidden = false;
-    $('rename-recovery-text').textContent = `Rename recovery record could not be read. Drafts were preserved. ${error?.message ?? error}`;
-  }
-  $('rename-recovery-review').disabled = $('rename-recovery-ack').disabled = !pendingRename;
-}
-async function reviewRename(preview) {
-  try {
-    return await askRenamePreview(document, preview, {
-      apply: applyReviewedRename,
-      acknowledge: async (result) => {
-        if (!sessionRecovery || !await sessionRecovery.commit()) throw new Error('Keep the rename record until recovery checkpointing works.');
-        await invoke('acknowledge_note_rename', { token: result.token });
-      },
-      review: async (result) => parsedRename(await invoke('retry_note_rename', { token: result.token, checkpoint: await renameCheckpoint() })),
-    });
-  } finally { await updateRenameWarning(); }
-}
-async function renameNote(target) {
-  const current = fileName(target.path); const dot = current.lastIndexOf('.');
-  const titleStart = /^\d{12,14} /.exec(current)?.[0].length ?? 0;
-  const preview = await askName({ title: `Rename ${current}`, value: current, action: 'Preview Rename',
-    selection: dot > titleStart ? [titleStart, dot] : null,
-    hint: 'Keep any existing note ID prefix. Next, review link edits or choose Rename Only.',
-    submit: async (name) => {
-      $('status').textContent = 'Scanning notes for the rename preview…';
-      return parsedRename(await invoke('prepare_note_rename', { path: target.path, name, checkpoint: await renameCheckpoint() }));
-    },
-  });
-  if (!preview) return;
-  if (preview.from === preview.to && !preview.retry) { $('status').textContent = 'Name unchanged.'; return; }
-  const result = await reviewRename(preview);
-  $('status').textContent = result?.error ? `Rename stopped: ${result.error}`
-    : result?.rename_done ? `Renamed to ${fileName(preview.to)}. ${result.editor_files?.length ? 'Open link edits remain unsaved.' : result.written ? 'Closed-file link updates completed.' : 'No source contents changed.'}`
-    : pendingRename ? 'Rename review closed. Completed changes remain; review the pending record.' : 'Rename cancelled.';
-}
-$('rename-recovery-review').onclick = () => run(async () => {
-  if (pendingRename) await reviewRename(await parsedRename(await invoke('retry_note_rename', { token: pendingRename.token, checkpoint: await renameCheckpoint() })));
-});
-$('rename-recovery-ack').onclick = () => run(async () => {
-  if (!pendingRename || !await confirm('Acknowledge this rename record? Completed changes stay in place. Pending link updates will require manual review; nothing will be rolled back.', { title: 'Acknowledge rename', okLabel: 'Acknowledge', cancelLabel: 'Cancel' })) return;
-  if (!await sessionRecovery?.commit()) return;
-  await invoke('acknowledge_note_rename', { token: pendingRename.token }); await updateRenameWarning();
-});
+const noteRename = createNoteRename({ document, view, tabs, stateOf, invoke, isTauri, confirm,
+  run: (action) => run(action), fileTree, tabWithDocument, captureSession, recovery: () => sessionRecovery,
+  pathsChanged: () => { revealed = tabs.active.path; invalidateImageContext(); refresh(); }, refresh });
+const { renameNote, updateRenameWarning } = noteRename;
 
 // To the system trash, never deleted outright; open tabs keep their text.
 async function trashEntry(target) {
@@ -804,73 +584,10 @@ document.querySelector('.sidebar-switch').addEventListener('keydown', (event) =>
 // A focus scan also covers locations where filesystem notifications are absent.
 window.addEventListener('focus', () => { void diskMonitor?.scan(true); });
 
-function refreshDiskWarning() {
-  const change = tabs.active.diskChange;
-  const message = change?.error
-    ? `Could not read ${name()} from disk: ${change.error}. Your editor text is kept.`
-    : change?.missing ? `${name()} was deleted or moved outside Textgate. Your editor text is kept; Save asks before recreating it.`
-    : change?.changed ? `${name()} changed outside Textgate. Your editor text is kept; Save asks before overwriting the disk version.` : '';
-  const text = [message, watchWarning].filter(Boolean).join('\n');
-  $('disk-warning-text').textContent = text;
-  $('disk-warning').hidden = !text;
-  $('reload-disk').hidden = !change?.changed || change.missing || Boolean(change.error);
-}
-function applyDiskText(tab, { text, format }) {
-  const previous = stateOf(tab);
-  const clamp = (position) => Math.min(text.length, position);
-  const state = EditorState.create({ doc: text, extensions: extensions(format), selection: {
-    anchor: clamp(previous.selection.main.anchor), head: clamp(previous.selection.main.head),
-  } });
-  tab.savedDoc = state.doc;
-  tab.savedFormat = state.field(documentFormat);
-  tab.recovered = tab.deleted = tab.missing = false;
-  tab.diskChange = null;
-  if (tab === tabs.active) {
-    const top = view.scrollDOM.scrollTop;
-    view.setState(state);
-    view.scrollDOM.scrollTop = top;
-    documentChanged();
-    updateToolbar();
-  } else { tab.state = state; tab.scroll = null; }
-  refresh();
-}
-async function reloadTabFromDisk(tab, { automatic = false } = {}) {
-  try { return await reloadDiskTab({ tab,
-    snapshot: (item) => snapshotDocument(stateOf(item)),
-    unchanged: (item, before) => tabs.list.includes(item) && snapshotDocument(stateOf(item)).eq(before)
-      && (!automatic || !dirty(item)),
-    decode: decodeDocument, apply: applyDiskText,
-  }); } finally { refresh(); }
-}
-export async function updateDiskChanges(changes) {
-  for (const change of changes) {
-    const tab = await tabWithDocument(change.document);
-    if (!tab) continue;
-    tab.diskChange = change.changed || change.error ? change : null;
-    if (change.changed && change.missing) tab.missing = true;
-    if (!change.changed && !change.error) tab.missing = false;
-    if (change.changed && !change.missing && !change.error && !dirty(tab)) {
-      try {
-        if (await reloadTabFromDisk(tab, { automatic: true })) $('status').textContent = `Reloaded ${fileName(tab.path)} from disk`;
-      } catch (error) {
-        tab.diskChange = { ...change, error: error?.message ?? String(error) };
-      }
-    }
-  }
-  refresh();
-}
-$('reload-disk').onclick = () => run(async () => {
-  const tab = tabs.active;
-  while (tabs.list.includes(tab)) {
-    const before = snapshotDocument(stateOf(tab));
-    if (dirty(tab) && !await askDiscard(`Discard your editor changes to ${fileName(tab.path)} and reload the disk version?`, 'Reload from Disk')) return;
-    if (!snapshotDocument(stateOf(tab)).eq(before)) continue;
-    if (await reloadTabFromDisk(tab)) {
-      $('status').textContent = `Reloaded ${fileName(tab.path)} from disk`;
-      return;
-    }
-  }
-});
+const diskSync = createDiskSync({ document, view, tabs, stateOf, dirty, run: (action) => run(action), extensions,
+  tabWithDocument, askDiscard, documentChanged, updateToolbar, refresh, watchWarning: () => watchWarning });
+function refreshDiskWarning() { diskSync.refreshWarning(); }
+export function updateDiskChanges(changes) { return diskSync.update(changes); }
 async function tabWithDocument(id) {
   for (const tab of tabs.list) if (await tab.file.id() === id) return tab;
   return null;
@@ -1128,150 +845,14 @@ $('view-source').onclick = () => $('mode-source').click();
 $('shortcuts').onclick = () => $('shortcuts-dialog').showModal();
 $('about').onclick = () => $('about-dialog').showModal();
 $('app-version').textContent = packageInfo.version;
-// F6 and Shift+F6 move focus between the visible panes, as in browsers and
-// many editors, so keyboard users need not Tab through every toolbar button.
-function cyclePanes(backwards) {
-  const main = document.querySelector('main');
-  const panes = [
-    [$('tabbar'), () => $(`tab-${tabs.active.id}`)?.focus()],
-    !main.classList.contains('hide-outline') && [document.querySelector('main > aside'), focusSidebar],
-    [$('editor'), () => view.focus()],
-    previewVisible() && [$('preview'), () => $('preview').focus()],
-  ].filter(Boolean);
-  const current = panes.findIndex(([pane]) => pane.contains(document.activeElement));
-  const next = current === -1 ? (backwards ? panes.length - 1 : 0) : (current + (backwards ? panes.length - 1 : 1)) % panes.length;
-  panes[next][1]();
-}
-export function handleAppKeydown(event, { native = Boolean(nativeMenus), platform = navigator.platform } = {}) {
-  if (appDialogOpen(document)) return;
-  if (event.key === 'F6' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    event.preventDefault();
-    cyclePanes(event.shiftKey);
-    return;
-  }
-  const switchTo = tabShortcut(event);
-  if (switchTo) {
-    event.preventDefault();
-    event.stopPropagation();
-    showTab(switchTo, { focus: !$('tabbar').contains(document.activeElement) });
-    return;
-  }
-  if (!(event.ctrlKey || event.metaKey)) return;
-  // Ctrl/Cmd+Alt+N: match the physical key, since Alt changes the character.
-  if (event.altKey) {
-    if (event.code !== 'KeyN' || event.shiftKey || (native && !/Win/.test(platform))) return;
-    event.preventDefault();
-    event.stopPropagation();
-    $('new-note').click();
-    return;
-  }
-  const key = event.key.toLowerCase();
-  if (key === 'enter' && !event.shiftKey && view.dom.contains(event.target)) {
-    const link = noteLinkAt(view.state);
-    if (link) {
-      // Handle before CodeMirror's default Mod+Enter (insert blank line).
-      event.preventDefault();
-      event.stopPropagation();
-      void run(() => followNoteLink({ ...link, position: view.state.selection.main.head }));
-      return;
-    }
-  }
-  // Many layouts need Shift for +, which the Ctrl/Cmd+= menu shortcut misses.
-  if (key === '+' && isTauri()) { event.preventDefault(); $('zoom-in').click(); return; }
-  // WebView2 can deliver these keys to the page without invoking the native
-  // menu accelerator. Keep the capture handler as a fallback on Windows.
-  // Keys consumed by Tauri's native accelerator loop never reach this handler.
-  if (native && !/Win/.test(platform)) return;
-  if (isTauri() && ['=', '-', '0'].includes(key)) {
-    event.preventDefault();
-    $({ '=': 'zoom-in', '-': 'zoom-out', 0: 'zoom-reset' }[key]).click();
-    return;
-  }
-  if (key === 'f' && event.shiftKey) {
-    event.preventDefault(); event.stopPropagation(); $('search-folder').click(); return;
-  }
-  if (!['n', 'o', 's', 'q', 'w', 'p'].includes(key)) return;
-  if (key === 'p' && event.shiftKey) return;
-  event.preventDefault();
-  event.stopPropagation();
-  if (key === 'w') $('close-tab').click();
-  if (key === 'n') $('new').click();
-  if (key === 'o') $('open').click();
-  if (key === 'p') $('quick-search').click();
-  if (key === 's') run(() => saveDocument(event.shiftKey));
-  if (key === 'q') $('quit').click();
-}
+const appKeys = createAppKeys({ document, navigator, view, tabs, isTauri, run: (action) => run(action),
+  nativeMenus: () => nativeMenus, tabShortcut, showTab, focusSidebar, previewVisible,
+  follow: (link) => followNoteLink(link), save: (saveAs) => saveDocument(saveAs) });
+export function handleAppKeydown(event, options) { return appKeys.handle(event, options); }
 window.addEventListener('keydown', handleAppKeydown, true);
 
-async function followNoteLink({ href, wiki = false, position, occurrence = 0, expectedCount }) {
-  const destination = splitNoteLink(href);
-  if (!destination) { $('status').textContent = `Link: ${href}`; return; }
-  if (destination.path) {
-    if (!isTauri()) { $('status').textContent = 'Run the desktop app to open linked notes.'; return; }
-    const source = tabs.active;
-    const before = stateOf(source).doc;
-    const sourceId = await source.file.id();
-    let path;
-    try { path = await invoke('resolve_note_link', { document: sourceId, link: destination.path, wiki }); }
-    catch {
-      const proposal = await invoke('prepare_missing_note', { document: sourceId, link: destination.path, wiki });
-      const target = wiki ? wikiLinkTarget(stateOf(source), href, { position, occurrence, expectedCount }) : null;
-      // Never guess an edit in a stale preview or an incompletely parsed buffer.
-      if (proposal.canId && (!target || stateOf(source).doc !== before)) {
-        throw new Error('The source changed or the clicked link could not be located. Follow it again from the editor.');
-      }
-      const created = await askMissingNote(document, proposal, async (withId) => {
-        if (!tabs.list.includes(source) || stateOf(source).doc !== before) throw new Error('The source changed. Cancel and follow the link again.');
-        const path = await invoke('create_missing_note', { request: { document: sourceId, link: destination.path, wiki,
-          expectedRoot: proposal.root, expectedPath: proposal.path, withId, ids: withId ? noteIdCandidates() : [] } });
-        let linked = !withId;
-        if (withId && tabs.list.includes(source) && stateOf(source).doc === before) {
-          const id = fileName(path).match(/^\d{12}/)?.[0];
-          if (id) {
-            const transaction = stateOf(source).update({ changes: { from: target.from, to: target.to,
-              insert: wikiIdDestination(target.href, id, target.aliased) }, userEvent: 'input.complete', annotations: isolateHistory.of('full') });
-            if (source === tabs.active) view.dispatch(transaction);
-            else { source.state = transaction.state; refresh(); }
-            linked = true;
-          }
-        }
-        return { path, linked };
-      });
-      if (!created) return;
-      path = created.path;
-      await fileTree.refresh();
-      if (!created.linked) {
-        await openFile(path);
-        $('status').textContent = `Created ${fileName(path)}, but the source changed. Its link was not updated; link to ${fileName(path).slice(0, 12)}.`;
-        return;
-      }
-    }
-    await openFile(path);
-  }
-  if (!destination.fragment) return;
-  const doc = view.state.doc;
-  if (isTauri()) {
-    const line = await invoke('note_heading_line', { source: doc.toString(), fragment: destination.fragment });
-    if (view.state.doc !== doc) return;
-    if (!line) { $('status').textContent = `Heading not found: ${destination.fragment}`; return; }
-    const offset = doc.line(Math.min(doc.lines, Math.max(1, line))).from;
-    view.dispatch({ selection: { anchor: offset }, effects: EditorView.scrollIntoView(offset, { y: 'center' }) });
-    view.focus();
-    return;
-  }
-  const result = await details.get(doc);
-  if (!result || view.state.doc !== doc) return;
-  const counts = new Map();
-  const target = result.headings.find((heading) => {
-    const base = heading.text.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replace(/ /g, '-');
-    const count = counts.get(base) ?? 0;
-    counts.set(base, count + 1);
-    return destination.fragment === (count ? `${base}-${count}` : base);
-  });
-  if (!target) { $('status').textContent = `Heading not found: ${destination.fragment}`; return; }
-  view.dispatch({ selection: { anchor: target.offset }, effects: EditorView.scrollIntoView(target.offset, { y: 'center' }) });
-  view.focus();
-}
+const followNoteLink = createLinkFollower({ document, view, tabs, stateOf, invoke, isTauri, fileTree,
+  openFile: (path) => openFile(path), refresh, details });
 // Preview links must not navigate away from the editor; in-page anchors scroll.
 // Sanitizing prefixes document ids with user-content-, as GitHub does.
 $('preview').addEventListener('click', (event) => {
@@ -1386,122 +967,15 @@ $('link-form').onsubmit = (event) => {
 setMode('live');
 updateToolbar();
 
-let startupRecoveryWarning = '';
-function recoveryWarning(message = '') {
-  const text = [startupRecoveryWarning, message].filter(Boolean).join('\n');
-  $('recovery-warning').textContent = text;
-  $('recovery-warning').hidden = !text;
-}
-async function captureSession(exclude = null) {
-  const list = tabs.list.filter((tab) => tab !== exclude && (tab.path || dirty(tab)));
-  const active = Math.max(0, list.indexOf(tabs.active));
-  // Freeze the text before asynchronous handle creation. Edits arriving during
-  // capture schedule the following checkpoint without altering this snapshot.
-  const frozen = list.map((tab) => {
-    const state = stateOf(tab);
-    return { tab, contents: encodeDocument(state.doc.toString(), state.field(documentFormat)),
-      dirty: dirty(tab), anchor: state.selection.main.anchor, head: state.selection.main.head };
-  });
-  const snapshots = await Promise.all(frozen.map(async ({ tab, ...snapshot }) =>
-    ({ ...snapshot, document: await tab.file.ensureId() })));
-  return { tabs: snapshots, active };
-}
+const session = createSession({ document, view, tabs, stateOf, dirty, invoke, run, documents, place, showTab, refresh });
+function captureSession(exclude = null) { return session.capture(exclude); }
 async function restoreSession() {
   if (!isTauri()) return;
-  sessionRecovery = createSessionRecovery({ invoke, capture: captureSession,
-    enqueue: (action) => run.enqueue(action, { silent: true }), report: recoveryWarning });
-  await run.enqueue(async () => {
-    try {
-      const restored = await sessionRecovery.restore();
-      const restoredTabs = [];
-      for (const entry of restored.tabs) {
-        const { text, format } = decodeDocument(new TextEncoder().encode(entry.contents));
-        const tab = place({ text, format, path: entry.path, file: documents.create({ document: entry.document }) });
-        tab.recovered = entry.dirty;
-        const clamp = (value) => Math.max(0, Math.min(view.state.doc.length, value));
-        view.dispatch({ selection: { anchor: clamp(entry.anchor), head: clamp(entry.head) } });
-        restoredTabs.push(tab);
-      }
-      if (restoredTabs.length) {
-        showTab(restoredTabs[restored.active] ?? restoredTabs[0]);
-        refresh();
-        const unsaved = restoredTabs.filter((tab) => tab.recovered).length;
-        $('status').textContent = unsaved
-          ? `Recovered ${unsaved} unsaved ${unsaved === 1 ? 'tab' : 'tabs'}. Save to keep the recovered text.`
-          : `Reopened ${restoredTabs.length} ${restoredTabs.length === 1 ? 'tab' : 'tabs'}`;
-      }
-      startupRecoveryWarning = restored.warnings.join('\n');
-      recoveryWarning();
-      sessionRecovery.start();
-    } catch (error) {
-      startupRecoveryWarning = `Recovery unavailable: ${error?.message ?? error}. Previous recovery data was left untouched. Save your work before closing.`;
-      recoveryWarning();
-    }
-  }, { silent: true });
+  sessionRecovery = session.createRecovery();
+  await session.restore(sessionRecovery);
 }
-backlinks = createBacklinks({
-  visible: () => sidebarView() === 'backlinks' && !document.querySelector('main').classList.contains('hide-outline'),
-  capture: () => {
-    const root = fileTree.root;
-    const target = tabs.active;
-    if (!root) throw new Error('Open a folder to see backlinks.');
-    if (!target.path) throw new Error('Save this note inside the open folder to see backlinks.');
-    const frozen = tabs.list.map((tab) => ({ tab, path: tab.path, doc: stateOf(tab).doc }));
-    return { target, root, frozen, unchanged: () => fileTree.root === root && tabs.active === target &&
-      tabs.list.length === frozen.length && frozen.every(({ tab, path, doc }) => tabs.list.includes(tab) && tab.path === path && stateOf(tab).doc === doc) };
-  },
-  query: async ({ target, frozen }) => {
-    if (!isTauri()) throw new Error('Run the desktop app to see workspace backlinks.');
-    const document = await target.file.id();
-    const buffers = await Promise.all(frozen.filter(({ path }) => path).map(async ({ tab, doc }) =>
-      ({ document: await tab.file.id(), contents: doc.toString() })));
-    return invoke('workspace_backlinks', { document, buffers });
-  },
-  render: (state) => renderBacklinks({ document, container: $('backlinks'), status: $('backlinks-status'), warning: $('backlinks-warning'),
-    open: (entry) => run(async () => {
-      await openBacklink(entry, { findOpen: tabWithDocument, show: showTab, open: openFile });
-      const doc = view.state.doc;
-      const line = doc.line(Math.min(doc.lines, Math.max(1, entry.line)));
-      if (!line.text.startsWith(entry.context)) {
-        $('status').textContent = 'The linking note changed. Refresh backlinks and choose the link again.';
-        backlinks.refresh(); return;
-      }
-      const offset = Math.min(line.to, line.from + Math.max(0, entry.column - 1));
-      view.dispatch({ selection: { anchor: offset }, effects: EditorView.scrollIntoView(offset, { y: 'center' }) });
-      view.focus();
-    }) }, state),
-});
-// Reuse the snapshot-aware background refresh controller used by backlinks.
-let healthSnapshot = null;
-linkHealth = createBacklinks({
-  visible: () => sidebarView() === 'link-health' && !document.querySelector('main').classList.contains('hide-outline'),
-  capture: () => {
-    if (!fileTree.root) throw new Error('Open a folder to check its note links.');
-    return captureSearch({ root: () => fileTree.root, tabs, stateOf });
-  },
-  query: async (snapshot) => {
-    if (!isTauri()) throw new Error('Run the desktop app to check workspace links.');
-    const buffers = await Promise.all(snapshot.frozen.filter(({ path }) => path).map(async ({ tab, doc }) =>
-      ({ document: await tab.file.id(), contents: doc.toString() })));
-    const result = await invoke('workspace_link_health', { workspace: snapshot.workspace.path, buffers });
-    if (snapshot.unchanged()) healthSnapshot = snapshot;
-    return result;
-  },
-  render: (state) => renderLinkHealth({ document, container: $('link-health'), status: $('link-health-status'), warning: $('link-health-warning'),
-    open: (entry) => run(async () => {
-      if (!healthSnapshot?.unchanged()) { linkHealth.refresh(); throw new Error('The notes changed. Refresh Link Health.'); }
-      await openHealthIssue(entry, { findOpen: tabWithDocument, show: showTab, open: openFile, current: () => view.state.doc,
-        select: (selection) => {
-          view.dispatch({ selection, effects: EditorView.scrollIntoView(selection.anchor, { y: 'center' }) });
-          view.focus();
-        },
-      });
-    }) }, state),
-});
-window.addEventListener('focus', () => linkHealth.refresh());
-window.addEventListener('pagehide', () => linkHealth.dispose());
-window.addEventListener('focus', () => backlinks.refresh());
-window.addEventListener('pagehide', () => backlinks.dispose());
+({ backlinks, linkHealth } = createWorkspacePanels({ document, window, view, tabs, stateOf, invoke, isTauri, run, fileTree,
+  sidebarView, tabWithDocument, showTab, openFile }));
 
 // Native requests stay in Rust's queue while recovery is being restored.
 restoreSession().then(() => updateRenameWarning()).then(() => setupExternalOpen({ desktop: isTauri(), listen, invoke, run, report,

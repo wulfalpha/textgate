@@ -52,4 +52,19 @@ rewriting source. Whole-document normalization must be an explicit, undoable use
 action, and format-only changes must trigger unsaved-change protection. Describe
 any serialization or undo behavior change explicitly. Prefer focused changes and tests over unrelated rewrites.
 
+## File size and structure
+
+Keep files small enough to read in one sitting, for people and for tools with
+limited context:
+
+- Aim for under about 600 lines per source file, tests excluded. Larger files
+  should have a plan to split, as `web/main.js` does.
+- Give each module one job. In the web app, a feature module exports a
+  `create…` factory that receives what it uses, rather than reading app globals.
+- Keep tests beside the code: `web/x.test.js` for `web/x.js`, and a `tests.rs`
+  in a Rust folder module once inline tests make a file hard to scan.
+- Prefer move-only commits when splitting a file, and say so in the PR.
+- Update [Architecture](docs/ARCHITECTURE.md) when a module is added, moved or
+  given a new job.
+
 Textgate uses the [MIT License](LICENSE). Contributions are made under that license.
