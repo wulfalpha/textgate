@@ -58,7 +58,11 @@ Keep files small enough to read in one sitting, for people and for tools with
 limited context:
 
 - Aim for under about 600 lines per source file, tests excluded. Larger files
-  should have a plan to split, as `web/main.js` does.
+  should have a plan to split.
+- `web/main.js` is the exception, at about 800 lines. It is the entry point and
+  holds the editor's own wiring: shared state, preview, open and save, toggles,
+  toolbar and start-up. Keep features out of it, in their own modules, rather
+  than splitting the wiring further, and don't let it grow past about 800.
 - Give each module one job. In the web app, a feature module exports a
   `create…` factory that receives what it uses, rather than reading app globals.
 - Keep tests beside the code: `web/x.test.js` for `web/x.js`, and a `tests.rs`
