@@ -68,4 +68,9 @@ limited context:
 - Update [Architecture](docs/ARCHITECTURE.md) when a module is added, moved or
   given a new job.
 
+The large files were split in December 2026 (#19–#30), and the structure is
+now settled. Change it when a feature or fix needs it, in the same pull request,
+rather than restructuring on its own. A file that grows past the guideline is a
+reason to split it then.
+
 Textgate uses the [MIT License](LICENSE). Contributions are made under that license.
