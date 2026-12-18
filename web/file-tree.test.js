@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { createFileTree } from './file-tree.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 
 // A fake workspace: folder path → entries. Listing a missing folder fails.
 function setup(folders) {

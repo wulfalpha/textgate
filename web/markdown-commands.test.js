@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import * as format from './markdown-commands.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 function make(doc, anchor = 0, head = anchor) {
   return new EditorView({
     parent: document.body,

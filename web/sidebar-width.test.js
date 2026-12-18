@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { clampWidth, setupSidebarWidth, sidebarWidths } from './sidebar-width.js';
 
 const dom = installDom('<!doctype html><main><aside></aside><div id="handle" role="separator"></div></main>');
+test.after(() => closeDom(dom));
 
 function memory(initial = {}) {
   const values = new Map(Object.entries(initial));

@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { forceParsing } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { excludedRanges, readSpellcheck, spellcheck, storeSpellcheck } from './spellcheck.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 
 function excluded(doc) {
   const view = new EditorView({ parent: document.body,

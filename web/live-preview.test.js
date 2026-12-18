@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree, forceParsing } from '@codemirror/language';
 import { livePreview, buildLiveDecorations } from './live-preview.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 const render = async (source) => {
   const fragment = document.createDocumentFragment();
   const table = document.createElement('table');

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { EditorState, Compartment } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { history, undo, redo, undoDepth } from '@codemirror/commands';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { decodeDocument, documentFormat, encodeDocument, normalizeLineEndings, preserveDocumentFormat } from './document-format.js';
 import { lineEndingMarkers, readShowLineEndings, storeShowLineEndings } from './line-endings.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 const markers = (view) => [...view.dom.querySelectorAll('.cm-line-ending')];
 const symbols = (view) => markers(view).map((marker) => marker.textContent);
 function make(source, markerExtension = lineEndingMarkers()) {
