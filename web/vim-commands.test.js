@@ -147,5 +147,7 @@ test('substitute and other s-commands still work alongside :saveas', async () =>
   const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: 'cat', extensions: [vim()] }) });
   Vim.handleEx(getCM(view), 's/cat/dog/');
   assert.equal(view.state.doc.toString(), 'dog');
+  // Dismiss the substitution message; its 15 s close timer would hold the test process open.
+  view.dom.querySelector('.cm-vim-message').click();
   view.destroy();
 });
