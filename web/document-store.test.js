@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDocumentStore } from './document-store.js';
 
-// Baseline and conflict checks run in Rust (src/documents.rs); these tests
+// Baseline and conflict checks run in Rust (src/documents/); these tests
 // cover the commands and save modes the webview sends.
 function setup(results, confirmOverwrite = async () => false) {
   const calls = [];
