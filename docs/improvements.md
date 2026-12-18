@@ -24,7 +24,7 @@ These suggestions need their own scope and acceptance criteria before implementa
 
 ## Existing follow-ups
 
-These remain candidates rather than a promise to fit everything into 0.2.1:
+These remain candidates for a later release, not a promise:
 
 - Tags derived from document text, graph view, optional source-file autosave,
   and per-image remote loading: see the [0.2.0 scope decisions](plans/0.2.0.md).
@@ -36,21 +36,19 @@ These remain candidates rather than a promise to fit everything into 0.2.1:
   validation, including Intel Mac and DEB/RPM installation; track exact coverage
   in the release checklist rather than treating a successful build as a smoke test.
 
-## In development after 0.2.0
+## Added in 0.2.1
 
-**Full-text workspace search** is implemented in the working source: literal,
-case-insensitive matches, line context, unsaved named-buffer precedence and
-match selection. It uses a read-only scan with explicit limits and no persistent
-index. See [Search Folder](guide/workspace.md#search-folder-development) for behavior.
+**Full-text workspace search**: literal, case-insensitive matches, line context,
+unsaved named-buffer precedence and match selection. It uses a read-only scan with explicit limits and no persistent
+index. See [Search Folder](guide/workspace.md#search-folder) for behavior.
 User smoke testing confirmed Search Folder works on macOS and Linux, and both
 the menu command and Ctrl+Shift+F work on Windows. These confirmations cover
 opening and using search, not every conflict, refresh or recovery edge case.
-See the [validation record](testing-full-text-search.md). This is not in
-published 0.2.0 packages.
+See the [validation record](testing-full-text-search.md).
 
-**Read-only link health** is implemented in the working source: missing note
-links, ambiguous IDs, duplicate-ID files and explicit incomplete-scan warnings.
-Issue clicks navigate to source without repairs. See [Link Health](guide/workspace.md#link-health-development).
+**Read-only link health**: missing note links, ambiguous IDs, duplicate-ID files
+and explicit incomplete-scan warnings. Issue clicks navigate to source without
+repairs. See [Link Health](guide/workspace.md#link-health).
 User smoke testing confirmed Link Health works on Linux, macOS and Windows.
 See the [validation record](testing-link-health.md) for the exact scope.
 
