@@ -61,8 +61,9 @@ limited context:
   should have a plan to split, as `web/main.js` does.
 - Give each module one job. In the web app, a feature module exports a
   `create…` factory that receives what it uses, rather than reading app globals.
-- Keep tests beside the code: `web/x.test.js` for `web/x.js`, and a `tests.rs`
-  in a Rust folder module once inline tests make a file hard to scan.
+- Keep tests beside the code: `web/x.test.js` for `web/x.js`. Move inline Rust
+  tests into `tests.rs` once they make a file hard to scan: `src/x/tests.rs`
+  for `src/x.rs`, or beside `mod.rs` in a folder module.
 - Prefer move-only commits when splitting a file, and say so in the PR.
 - Update [Architecture](docs/ARCHITECTURE.md) when a module is added, moved or
   given a new job.
