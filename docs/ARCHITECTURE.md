@@ -16,8 +16,9 @@ saving; the webview in `web/` owns the editor (CodeMirror), tabs and UI.
 ## Feature map
 
 Each row lists the native and web halves of one feature. Web tests sit beside
-their module (`web/x.js` → `web/x.test.js`); Rust tests are inline `mod tests`,
-or `tests.rs` inside a folder module.
+their module (`web/x.js` → `web/x.test.js`). Rust tests are inline `mod tests` in
+small files; larger modules keep them in `tests.rs` (`src/x.rs` →
+`src/x/tests.rs`, or inside a folder module).
 
 | Feature | Rust (`src/`) | Web (`web/`) |
 |---|---|---|
@@ -59,7 +60,8 @@ the function you need, or start from these outlines.
 - `src/documents/`: `mod.rs` holds the types and Tauri commands;
   `saving.rs` (atomic, conflict-checked saves, `rename_new`), `registry.rs`
   (`impl Documents`: slots, grants, baselines); `tests.rs`.
-- `src/workspace.rs` (~850 lines, tests from ~579).
+- `src/workspace.rs` (~580 lines) and `src/backlinks.rs` (~540 lines); their
+  tests, and `src/recovery.rs`'s, are in `src/<module>/tests.rs`.
 - `web/main.js` (~800 lines): start-up wiring and shared editor state.
   Editor state, preview and quit (~65–260) → tab open/close (~260–340) →
   wiring of the tab bar, file tree, workspace, rename, sidebar and disk modules
