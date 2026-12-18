@@ -27,7 +27,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open, save, confirm, message as messageDialog } from '@tauri-apps/plugin-dialog';
 import { createDocumentStore } from './document-store.js';
-import { createTabs, fileName, tabLabels } from './tabs.js';
+import { createTabs, fileName } from './tabs.js';
+import { createTabBar } from './tab-bar.js';
 import { createFileTree } from './file-tree.js';
 import { setupSidebarWidth } from './sidebar-width.js';
 import { createActionRunner } from './action-runner.js';
@@ -35,8 +36,8 @@ import { createSessionRecovery } from './session-recovery.js';
 import { wikiLinks, noteLinkAt, splitNoteLink, wikiLinkTarget, wikiIdDestination } from './note-links.js';
 import { noteIdCandidates } from './note-ids.js';
 import { askMissingNote } from './missing-notes.js';
-import { scanRenameCandidates } from './rename-links.js';
-import { askRenamePreview, renameTransaction } from './rename-dialog.js';
+import { askName } from './name-dialog.js';
+import { createNoteRename } from './note-rename.js';
 import { createBacklinks, renderBacklinks, openBacklink } from './backlinks.js';
 import { createDiskMonitor, reloadDiskTab } from './disk-monitor.js';
 import { encodeDocument, decodeDocument, defaultFormat, lineEndingLabel, documentFormat, preserveDocumentFormat, sameDocumentFormat, normalizeLineEndings, snapshotDocument } from './document-format.js';
@@ -336,74 +337,11 @@ async function closeTab(tab = tabs.active) {
   if (tabs.list.includes(tab)) return closeApprovedTab(tab);
   return true;
 }
-// The tab bar is rebuilt only when a label, unsaved marker or the active tab changes.
-let tabBarKey = '';
-function renderTabs() {
-  const labels = tabLabels(tabs.list);
-  const entries = tabs.list.map((tab) => ({ tab, label: labels.get(tab), changed: dirty(tab), active: tab === tabs.active }));
-  const key = JSON.stringify(entries.map(({ tab, label, changed, active }) => [tab.id, label, tab.path, changed, active]));
-  if (key === tabBarKey) return;
-  tabBarKey = key;
-  markFiles();
-  const bar = $('tabbar');
-  const focused = bar.contains(document.activeElement);
-  const element = (tag, attributes, ...children) => {
-    const node = document.createElement(tag);
-    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-    node.append(...children);
-    return node;
-  };
-  bar.replaceChildren(...entries.map(({ tab, label, changed, active }) => element('div', { class: `tab-item${active ? ' active' : ''}`, role: 'presentation', 'data-tab': tab.id },
-    element('button', { class: 'tab', role: 'tab', id: `tab-${tab.id}`, 'aria-selected': String(active), 'aria-controls': 'editor', tabindex: active ? '0' : '-1', title: tab.deleted ? `${tab.path} (moved to the trash; save to recreate)` : tab.path ?? 'Not saved yet' },
-      element('span', { class: 'tab-label' }, label),
-      ...(changed ? [element('span', { class: 'tab-dirty', 'aria-hidden': 'true' }, '●'), element('span', { class: 'visually-hidden' }, ', unsaved changes')] : [])),
-    element('button', { class: 'tab-close', tabindex: '-1', 'aria-label': `Close ${label}`, title: 'Close tab' }, '×'))));
-  const current = $(`tab-${tabs.active.id}`);
-  if (focused) current.focus();
-  current.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-}
-const tabFor = (target) => tabs.list.find((tab) => String(tab.id) === target.closest('[data-tab]')?.dataset.tab);
-$('tabbar').addEventListener('click', (event) => {
-  const tab = tabFor(event.target);
-  if (!tab) return;
-  if (event.target.closest('.tab-close')) run(() => closeTab(tab));
-  else showTab(tab);
-});
-// Middle-click closes, as in browsers.
-$('tabbar').addEventListener('auxclick', (event) => {
-  const tab = event.button === 1 && tabFor(event.target);
-  if (tab) { event.preventDefault(); run(() => closeTab(tab)); }
-});
-$('tabbar').addEventListener('mousedown', (event) => { if (event.button === 1) event.preventDefault(); });
-// Arrow keys move between tabs and show each one; Delete closes; Enter or
-// Escape returns to the editor.
-$('tabbar').addEventListener('keydown', (event) => {
-  const tab = tabFor(event.target);
-  if (!tab) return;
-  const list = tabs.list;
-  const at = list.indexOf(tab);
-  const target = { ArrowLeft: list[(at + list.length - 1) % list.length], ArrowRight: list[(at + 1) % list.length], Home: list[0], End: list.at(-1) }[event.key];
-  if (target) {
-    showTab(target, { focus: false });
-    renderTabs();
-    $(`tab-${target.id}`).focus();
-  } else if (event.key === 'Delete') run(() => closeTab(tab));
-  else if (['Enter', ' ', 'Escape'].includes(event.key)) { showTab(tab); view.focus(); }
-  else return;
-  event.preventDefault();
-});
-const mac = /Mac/.test(navigator.platform);
-// Tab switching keys, as in browsers: Ctrl+Tab and Ctrl+PageDown/PageUp, plus
-// Cmd+Shift+] / [ on macOS; Ctrl/Cmd+1-8 go to a tab and 9 to the last.
-function tabShortcut(event) {
-  const mod = mac ? event.metaKey : event.ctrlKey;
-  if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') return tabs.step(event.shiftKey ? -1 : 1);
-  if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && ['PageDown', 'PageUp'].includes(event.key)) return tabs.step(event.key === 'PageDown' ? 1 : -1);
-  if (mac && event.metaKey && event.shiftKey && !event.altKey && ['BracketRight', 'BracketLeft'].includes(event.code)) return tabs.step(event.code === 'BracketRight' ? 1 : -1);
-  const digit = /^Digit([1-9])$/.exec(event.code);
-  if (mod && digit && !event.shiftKey && !event.altKey) return tabs.at(Number(digit[1])) ?? tabs.active;
-  return null;
-}
+const tabBar = createTabBar({ document, bar: $('tabbar'), tabs, dirty, show: showTab,
+  close: (tab) => closeTab(tab), run: (action) => run(action), focusEditor: () => view.focus(),
+  beforeRender: () => markFiles() });
+const renderTabs = () => tabBar.render();
+const tabShortcut = (event) => tabBar.shortcut(event);
 // The file browser: the workspace folder's Markdown and text files.
 const fileTree = createFileTree({
   container: $('file-tree'),
@@ -424,48 +362,11 @@ function openFolders(workspace) {
     return stored?.root === workspace?.path && Array.isArray(stored.paths) ? stored.paths.filter((path) => typeof path === 'string') : [];
   } catch { return []; }
 }
-// Asks for a name in an app dialog. `submit(name)` may throw to show why and
-// keep the dialog open; resolves with its result, or null if cancelled.
-function askName({ title, label = 'Name', value = '', hint = '', action = 'Create', selection = null, submit }) {
-  const dialog = $('name-dialog');
-  $('name-title').textContent = title;
-  $('name-label').textContent = label;
-  $('name-hint').textContent = hint;
-  $('name-submit').textContent = action;
-  $('name-error').textContent = '';
-  $('name-input').value = value;
-  return new Promise((resolve) => {
-    let settled = false;
-    let busy = false;
-    const done = (result) => {
-      if (settled) return;
-      settled = true;
-      $('name-form').onsubmit = $('name-cancel').onclick = null;
-      dialog.removeEventListener('close', cancelled);
-      if (dialog.open) dialog.close();
-      resolve(result);
-    };
-    const cancelled = () => done(null);
-    $('name-form').onsubmit = async (event) => {
-      event.preventDefault();
-      if (busy) return;
-      busy = true;
-      try { done(await submit($('name-input').value)); }
-      catch (error) { $('name-error').textContent = error?.message ?? String(error); busy = false; }
-    };
-    $('name-cancel').onclick = cancelled;
-    dialog.addEventListener('close', cancelled);
-    dialog.showModal();
-    $('name-input').focus();
-    if (selection) $('name-input').setSelectionRange(...selection);
-    else $('name-input').select();
-  });
-}
 // A new empty file opens in a tab; a new folder is selected in the tree.
 async function newEntry(kind, folder = fileTree.folderForNew()) {
   if (!folder) { $('status').textContent = 'Open a folder first.'; return; }
   const where = folder === fileTree.root.path ? fileTree.root.name : fileName(folder);
-  const path = await askName({
+  const path = await askName(document, {
     title: `New ${kind} in ${where}`,
     hint: kind === 'file' ? '.md is added unless the name ends in .md, .markdown or .txt.' : '',
     submit: (name) => invoke('create_entry', { folder, name, kind }),
@@ -486,7 +387,7 @@ async function newNote() {
     await openFolder();
     if (!fileTree.root) return;
   }
-  const path = await askName({
+  const path = await askName(document, {
     title: `New note in ${fileTree.root.name}`,
     label: 'Title',
     hint: 'Named with a timestamp ID, such as 202611071530 Title.md. Leave blank for an ID-only name.',
@@ -506,7 +407,7 @@ async function renameEntry(target) {
   if (!target.folder) return renameNote(target);
   const current = fileName(target.path);
   const dot = target.folder ? -1 : current.lastIndexOf('.');
-  const result = await askName({
+  const result = await askName(document, {
     title: `Rename ${current}`,
     value: current,
     action: 'Rename',
@@ -535,132 +436,10 @@ async function renameEntry(target) {
   fileTree.select(result.path, { focus: true });
   $('status').textContent = `Renamed to ${fileName(result.path)}`;
 }
-// File renames have a reviewed operation; folder renames keep their existing
-// path-following behavior without initiating recursive link rewrites.
-function frozenRenameEditors() {
-  const snapshots = tabs.list.map((tab) => ({ tab, path: tab.path, snapshot: snapshotDocument(stateOf(tab)) }));
-  return () => snapshots.length === tabs.list.length && snapshots.every(({ tab, path, snapshot }) =>
-    tabs.list.includes(tab) && tab.path === path && snapshotDocument(stateOf(tab)).eq(snapshot));
-}
-async function renameCheckpoint() { return { ...await captureSession(), closed: false }; }
-async function parsedRename(scan) {
-  let candidates, parseError;
-  try { candidates = await scanRenameCandidates(scan.sources); }
-  catch (error) { parseError = error; candidates = scan.sources.map(({ key }) => ({ key, spans: [] })); }
-  const preview = await invoke('preview_note_rename', { token: scan.token, candidates });
-  if (parseError) preview.issues.unshift(`Destination parsing failed; Rename Only is available. ${parseError?.message ?? parseError}`);
-  return preview;
-}
-async function applyNativeRenamePaths(renamed) {
-  if (!renamed) return;
-  for (const [id, path] of renamed.documents) {
-    const tab = await tabWithDocument(id);
-    if (tab) tab.path = path;
-  }
-  revealed = tabs.active.path;
-  invalidateImageContext(); refresh();
-  await fileTree.refresh(); fileTree.select(renamed.path);
-}
-async function renameStopped(token, reason, previous) {
-  try { return { ...previous, ...await invoke('stop_note_rename', { token, reason }) }; }
-  catch (error) { return { ...previous, error: `${reason} Progress could not be updated: ${error?.message ?? error}. The existing recovery record was retained.` }; }
-}
-async function applyReviewedRename(preview, update, { stopped, progress }) {
-  const unchanged = frozenRenameEditors();
-  const checkpoint = await renameCheckpoint();
-  if (!unchanged()) throw new Error('Editor contents changed. Rebuild the preview.');
-  progress('Checking the preview and preserving drafts before renaming…');
-  let result;
-  try { result = await invoke('begin_note_rename', { token: preview.token, checkpoint, update }); }
-  catch (error) {
-    const pending = await invoke('pending_note_rename');
-    if (!pending || pending.token !== preview.token) throw error;
-    if (pending.rename_done) await applyNativeRenamePaths({ path: pending.to, documents: pending.documents });
-    return { ...pending, error: String(error), patches: [], editor_files: [], written_files: [], pending_files: [] };
-  }
-  const renamed = result.renamed;
-  let transactions;
-  try {
-    if (!unchanged()) throw new Error('Editor contents changed during rename. Link patches were not applied.');
-    const targets = await Promise.all(result.patches.map(async (patch) => ({ patch, tab: await tabWithDocument(patch.document) })));
-    if (!unchanged()) throw new Error('The editor tab list changed during rename.');
-    transactions = targets.map(({ patch, tab }) => {
-      if (!tab) throw new Error('A source tab closed during rename.');
-      return { tab, transaction: renameTransaction(stateOf(tab), patch.edits) };
-    });
-  } catch (error) {
-    await applyNativeRenamePaths(renamed);
-    await sessionRecovery?.commit();
-    return { ...await renameStopped(result.token, String(error), result), editor_files: [] };
-  }
-  for (const { tab, transaction } of transactions) {
-    if (tab === tabs.active) view.dispatch(transaction);
-    else { tab.state = transaction.state; tab.scroll = null; }
-  }
-  await applyNativeRenamePaths(renamed); refresh();
-  if (!sessionRecovery || !await sessionRecovery.commit()) return renameStopped(result.token, 'Recovery checkpointing failed. Remaining disk updates were stopped.', result);
-  const stableEditors = frozenRenameEditors();
-  while (result.pending && !result.error) {
-    if (stopped() || !stableEditors()) return renameStopped(result.token, stopped()
-      ? 'Stopped after the current step. Completed changes were retained; pending files were not changed.'
-      : 'An editor changed. Remaining updates stopped without overwriting it.', result);
-    progress(`${result.written} closed files written; ${result.pending} remaining. Open-note link edits remain unsaved.`);
-    try { result = await invoke('step_note_rename', { token: result.token }); }
-    catch (error) { return renameStopped(result.token, `A file update could not be confirmed: ${error?.message ?? error}`, result); }
-  }
-  return result;
-}
-let pendingRename = null;
-async function updateRenameWarning() {
-  if (!isTauri()) return;
-  try {
-    pendingRename = await invoke('pending_note_rename');
-    $('rename-recovery-warning').hidden = !pendingRename;
-    if (pendingRename) $('rename-recovery-text').textContent = `Rename record: ${fileName(pendingRename.from)} → ${fileName(pendingRename.to)}. ${pendingRename.written} files written; ${pendingRename.pending} pending. ${pendingRename.error ?? 'Review before retrying; no pending writes run automatically.'}`;
-  } catch (error) {
-    pendingRename = null; $('rename-recovery-warning').hidden = false;
-    $('rename-recovery-text').textContent = `Rename recovery record could not be read. Drafts were preserved. ${error?.message ?? error}`;
-  }
-  $('rename-recovery-review').disabled = $('rename-recovery-ack').disabled = !pendingRename;
-}
-async function reviewRename(preview) {
-  try {
-    return await askRenamePreview(document, preview, {
-      apply: applyReviewedRename,
-      acknowledge: async (result) => {
-        if (!sessionRecovery || !await sessionRecovery.commit()) throw new Error('Keep the rename record until recovery checkpointing works.');
-        await invoke('acknowledge_note_rename', { token: result.token });
-      },
-      review: async (result) => parsedRename(await invoke('retry_note_rename', { token: result.token, checkpoint: await renameCheckpoint() })),
-    });
-  } finally { await updateRenameWarning(); }
-}
-async function renameNote(target) {
-  const current = fileName(target.path); const dot = current.lastIndexOf('.');
-  const titleStart = /^\d{12,14} /.exec(current)?.[0].length ?? 0;
-  const preview = await askName({ title: `Rename ${current}`, value: current, action: 'Preview Rename',
-    selection: dot > titleStart ? [titleStart, dot] : null,
-    hint: 'Keep any existing note ID prefix. Next, review link edits or choose Rename Only.',
-    submit: async (name) => {
-      $('status').textContent = 'Scanning notes for the rename preview…';
-      return parsedRename(await invoke('prepare_note_rename', { path: target.path, name, checkpoint: await renameCheckpoint() }));
-    },
-  });
-  if (!preview) return;
-  if (preview.from === preview.to && !preview.retry) { $('status').textContent = 'Name unchanged.'; return; }
-  const result = await reviewRename(preview);
-  $('status').textContent = result?.error ? `Rename stopped: ${result.error}`
-    : result?.rename_done ? `Renamed to ${fileName(preview.to)}. ${result.editor_files?.length ? 'Open link edits remain unsaved.' : result.written ? 'Closed-file link updates completed.' : 'No source contents changed.'}`
-    : pendingRename ? 'Rename review closed. Completed changes remain; review the pending record.' : 'Rename cancelled.';
-}
-$('rename-recovery-review').onclick = () => run(async () => {
-  if (pendingRename) await reviewRename(await parsedRename(await invoke('retry_note_rename', { token: pendingRename.token, checkpoint: await renameCheckpoint() })));
-});
-$('rename-recovery-ack').onclick = () => run(async () => {
-  if (!pendingRename || !await confirm('Acknowledge this rename record? Completed changes stay in place. Pending link updates will require manual review; nothing will be rolled back.', { title: 'Acknowledge rename', okLabel: 'Acknowledge', cancelLabel: 'Cancel' })) return;
-  if (!await sessionRecovery?.commit()) return;
-  await invoke('acknowledge_note_rename', { token: pendingRename.token }); await updateRenameWarning();
-});
+const noteRename = createNoteRename({ document, view, tabs, stateOf, invoke, isTauri, confirm,
+  run: (action) => run(action), fileTree, tabWithDocument, captureSession, recovery: () => sessionRecovery,
+  pathsChanged: () => { revealed = tabs.active.path; invalidateImageContext(); refresh(); }, refresh });
+const { renameNote, updateRenameWarning } = noteRename;
 
 // To the system trash, never deleted outright; open tabs keep their text.
 async function trashEntry(target) {
