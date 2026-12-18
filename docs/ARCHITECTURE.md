@@ -68,7 +68,10 @@ the function you need, or start from these outlines.
 - `tests/cli.rs`: binary help/version/error tests, no display needed.
 - `scripts/`: version check, icon generation, editor benchmark, save fixtures.
 - `examples/markdown-demo.md`: manual editor check document.
-- `docs/plans/`: per-feature design notes. `docs/releases/`: release notes.
-  `docs/testing-*.md`: manual and seeded test procedures.
-- `improvements.md`: current backlog. `project.md`: original goals.
-  `regressions.md`: reported regressions by version.
+- `docs/guide/`: the user guide (editing, notes and folders, opening files,
+  keyboard shortcuts). The README keeps install, build and scope.
+- `docs/plans/`: per-feature design notes. `docs/releases/`: release notes and
+  per-release checklist records; `docs/release-checklist.md` has the process
+  and template. `docs/testing-*.md`: manual and seeded test procedures.
+- `docs/improvements.md`: current backlog. `docs/project.md`: original goals.
+  `docs/regressions.md`: reported regressions by version.
