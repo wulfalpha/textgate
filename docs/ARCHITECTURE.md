@@ -21,25 +21,25 @@ or `tests.rs` inside a folder module.
 
 | Feature | Rust (`src/`) | Web (`web/`) |
 |---|---|---|
-| App entry, command registration | `main.rs` | `main.js` (wiring; see below) |
+| App entry, command registration | `main.rs` | `main.js` (wiring; see below), `app-keys.js` (F6, tab and Ctrl/Cmd shortcuts) |
 | Open, save, conflict checks, atomic writes | `documents/` | `document-store.js`, `document-format.js` (BOM, line endings), `document-opener.js` |
 | CLI args, OS open requests, startup queue | `launch.rs` | `external-open.js`, `action-runner.js` |
 | Workspace folder, scoped file listing | `workspace.rs`, `workspace_scan.rs` | `file-tree.js`, `sidebar-width.js` |
-| Disk change detection | `watching.rs` | `disk-monitor.js` |
-| Session recovery checkpoints | `recovery.rs` | `session-recovery.js` |
+| Disk change detection | `watching.rs` | `disk-monitor.js` (polling), `disk-sync.js` (warning, reloads) |
+| Session recovery checkpoints | `recovery.rs` | `session-recovery.js` (checkpoint timing), `session.js` (capture, restore) |
 | Preview rendering | `markdown.rs` (comrak) | `markdown.js` (sanitize, outline), `markdown-structure.js` |
 | Live preview, editing | — | `live-preview.js`, `markdown-commands.js`, `line-endings.js`, `line-numbers.js`, `text-direction.js`, `source-language.js` (code fence highlighting) |
 | Word count, outline (background) | — | `document-analysis.js`, `document-worker.js`, `document-details.js` |
-| Tabs | — | `tabs.js` (model only, no DOM) |
+| Tabs | — | `tabs.js` (model only, no DOM), `tab-bar.js` (tab bar and switching keys) |
 | Local images | `images.rs` | `images.js` |
 | Zettelkasten notes and IDs | `notes.rs` | `note-ids.js` |
-| Note link navigation | `note_links.rs` | `note-links.js` |
+| Note link navigation | `note_links.rs` | `note-links.js` (parsing), `link-follower.js` (follow, create missing) |
 | Create missing linked notes | `missing_notes.rs` | `missing-notes.js` |
-| Backlinks | `backlinks.rs` (shared inventory) | `backlinks.js` |
+| Backlinks | `backlinks.rs` (shared inventory) | `backlinks.js`; panel wiring in `workspace-panels.js` |
 | Quick note search (names, IDs) | `quick_search.rs` | `quick-search.js` |
 | Full-text search | `full_text_search.rs` | `full-text-search.js` |
-| Link health (read-only) | `link_health.rs` | `link-health.js` |
-| Rename with link updates | `rename_links/` | `rename-links.js`, `rename-worker.js`, `rename-dialog.js` |
+| Link health (read-only) | `link_health.rs` | `link-health.js`; panel wiring in `workspace-panels.js` |
+| Rename with link updates | `rename_links/` | `note-rename.js` (flow), `rename-links.js`, `rename-worker.js`, `rename-dialog.js`; `name-dialog.js` asks for names |
 | Spell checking | `spelling.rs` (WebKitGTK) | `spellcheck.js` |
 | Themes | `themes.rs` | `themes.js`; starter CSS in `/themes` |
 | Menus, shortcuts | — | `menus.js` |
@@ -60,10 +60,12 @@ the function you need, or start from these outlines.
   `saving.rs` (atomic, conflict-checked saves, `rename_new`), `registry.rs`
   (`impl Documents`: slots, grants, baselines); `tests.rs`.
 - `src/workspace.rs` (~850 lines, tests from ~579).
-- `web/main.js` (~1500 lines): tabs (~60–400) → file tree and workspace
-  actions, including rename and trash (~407–800) → disk changes (~804–875) →
-  open/save (~908–1005) → keyboard and panes (~1131–1205) → note links and
-  preview (~1206–1390) → session capture/restore (~1390–end).
+- `web/main.js` (~1000 lines): start-up wiring and shared editor state.
+  Editor state and refresh (~65–300) → tab open/close (~280–340) → file tree
+  and workspace actions (~345–585) → editor extensions and open/save
+  (~590–725) → toggles and toolbar (~725–970) → session and start-up (~970–end).
+  Features live in their own modules, each a `create…` factory that receives
+  what it uses; values defined later in `main.js` are passed as functions.
 
 ## Other places
 
