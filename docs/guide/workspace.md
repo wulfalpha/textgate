@@ -83,7 +83,9 @@ unsaved text and undo history. Refresh reconciles outside changes; results also
 refresh while the search stays open. Scan limits are marked as partial results.
 This searches names and IDs, not note contents.
 
-## Search folder (development)
+## Search folder
+
+Added in 0.2.1.
 
 Choose **Edit → Search Folder…** or press **Ctrl/Cmd+Shift+F** to search text
 inside the open folder's notes. This searches literal text on one line, ignoring
@@ -107,10 +109,11 @@ Search is read-only and has no persistent index. Queries are limited to 256
 characters, files to 4 MiB, total source data to 64 MiB and results to 200
 matches. Inventory scans stop at 100,000 entries. Unreadable or invalid UTF-8
 files and limits appear as partial-result warnings. Oversized open buffers stop
-the search rather than substituting older disk text. These features are in
-source development, not the published 0.2.0 packages.
+the search rather than substituting older disk text.
 
-## Link health (development)
+## Link health
+
+Added in 0.2.1.
 
 Choose **View → Link Health** or the sidebar's **Health** tab to inspect note
 links across the open folder. The view lists missing note targets, links with
@@ -134,4 +137,4 @@ result checks its source context. Partial scans are labeled explicitly. Limits
 are 100,000 inventory entries, 4 MiB per note, 64 MiB of source data, 5,000 links
 per note, 100,000 links checked and 500 displayed issues. Incomplete inventories
 skip ID-link checks rather than guessing uniqueness. No index is written to the
-workspace. This feature is in source development, not published 0.2.0 packages.
+workspace.

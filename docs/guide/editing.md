@@ -34,7 +34,7 @@ not rendered when enclosed by `---` lines at the start of the document.
 Output is sanitized with DOMPurify. Browser-only `npm run dev` has no
 Rust backend and falls back to `marked`, which can differ in edge cases.
 
-**New notes with IDs (0.2.0 development).** **File → New Note…**
+**New notes with IDs (0.2.0).** **File → New Note…**
 (Ctrl/Cmd+Alt+N) or **New Note** in the file browser asks for a title and
 creates `202611071530 Title.md` in the open folder: a 12-digit local
 timestamp ID, a space and the title, starting with a `# Title` heading. Leave
