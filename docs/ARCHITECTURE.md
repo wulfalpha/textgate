@@ -16,12 +16,13 @@ saving; the webview in `web/` owns the editor (CodeMirror), tabs and UI.
 ## Feature map
 
 Each row lists the native and web halves of one feature. Web tests sit beside
-their module (`web/x.js` → `web/x.test.js`); Rust tests are inline `mod tests`.
+their module (`web/x.js` → `web/x.test.js`); Rust tests are inline `mod tests`,
+or `tests.rs` inside a folder module.
 
 | Feature | Rust (`src/`) | Web (`web/`) |
 |---|---|---|
 | App entry, command registration | `main.rs` | `main.js` (wiring; see below) |
-| Open, save, conflict checks, atomic writes | `documents.rs` | `document-store.js`, `document-format.js` (BOM, line endings), `document-opener.js` |
+| Open, save, conflict checks, atomic writes | `documents/` | `document-store.js`, `document-format.js` (BOM, line endings), `document-opener.js` |
 | CLI args, OS open requests, startup queue | `launch.rs` | `external-open.js`, `action-runner.js` |
 | Workspace folder, scoped file listing | `workspace.rs`, `workspace_scan.rs` | `file-tree.js`, `sidebar-width.js` |
 | Disk change detection | `watching.rs` | `disk-monitor.js` |
@@ -38,25 +39,26 @@ their module (`web/x.js` → `web/x.test.js`); Rust tests are inline `mod tests`
 | Quick note search (names, IDs) | `quick_search.rs` | `quick-search.js` |
 | Full-text search | `full_text_search.rs` | `full-text-search.js` |
 | Link health (read-only) | `link_health.rs` | `link-health.js` |
-| Rename with link updates | `rename_links.rs` | `rename-links.js`, `rename-worker.js`, `rename-dialog.js` |
+| Rename with link updates | `rename_links/` | `rename-links.js`, `rename-worker.js`, `rename-dialog.js` |
 | Spell checking | `spelling.rs` (WebKitGTK) | `spellcheck.js` |
 | Themes | `themes.rs` | `themes.js`; starter CSS in `/themes` |
 | Menus, shortcuts | — | `menus.js` |
 | Vim | — | `vim-commands.js`, `vim-cursor.js`, `vim-preference.js` |
 | Zoom | — | `zoom.js` |
 
-## Large files: read by section
+## Large areas: read by section
 
-These files are big enough that reading them whole wastes context. Search for
+These are the largest source areas; reading them whole wastes context. Search for
 the function you need, or start from these outlines.
 
-- `src/rename_links.rs` (~2200 lines, tests from ~1655): scanning helpers
-  (`read`, `guards`, `allowed_span`) → planning (`prepare`, `classify`,
-  `finalize`, `preflight`) → journal (`store`, `load`, `reconcile_journal`) →
-  applying (`begin`, `step`, `outcome`).
-- `src/documents.rs` (~1450 lines, tests from ~817): atomic saving (`save*`,
-  `persist`, `rename_new`) → `Documents` registry (`impl Documents`) → Tauri
-  commands (from ~766).
+- `src/rename_links/`: `mod.rs` holds the types and Tauri commands;
+  `files.rs` (bounded reads, identity, destinations), `spans.rs` (link spans,
+  guards, editor patches), `plan.rs` (`prepare`, `classify`, `finalize`,
+  `preflight`), `journal.rs` (durable progress, recovery reconciliation),
+  `apply.rs` (`begin`, `step`, `outcome`); `tests.rs`, `interruption_tests.rs`.
+- `src/documents/`: `mod.rs` holds the types and Tauri commands;
+  `saving.rs` (atomic, conflict-checked saves, `rename_new`), `registry.rs`
+  (`impl Documents`: slots, grants, baselines); `tests.rs`.
 - `src/workspace.rs` (~850 lines, tests from ~579).
 - `web/main.js` (~1500 lines): tabs (~60–400) → file tree and workspace
   actions, including rename and trash (~407–800) → disk changes (~804–875) →
