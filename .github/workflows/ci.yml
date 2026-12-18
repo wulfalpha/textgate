@@ -1,9 +1,19 @@
 name: Checks
 
+# Pull requests are checked once per commit through the pull_request event;
+# pushes are checked only on main, after merging. Running both for a PR branch
+# doubled the demand for macOS runners, which are often in short supply.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+# A newer commit to the same pull request replaces a run still waiting or in
+# progress. Runs on main are never cancelled, so every merge is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
