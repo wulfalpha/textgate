@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { relativeLineNumbers } from './line-numbers.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 const doc = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join('\n');
 function make(anchor) {
   return new EditorView({

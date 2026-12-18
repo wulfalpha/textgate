@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { textDirection } from './text-direction.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 
 test('only lines with right-to-left text get an automatic direction, and edits update it', () => {
   const view = new EditorView({

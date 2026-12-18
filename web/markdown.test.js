@@ -8,6 +8,7 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { headings, createRenderer, sanitize, frontMatterEnd } from './markdown.js';
 const window = new JSDOM('').window;
+test.after(() => window.close());
 const purifier = createDOMPurify(window);
 const html = (fragment) => { const div = window.document.createElement('div'); div.append(fragment); return div.innerHTML; };
 const state = (doc) => {

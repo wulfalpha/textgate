@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { vim, getCM, Vim } from '@replit/codemirror-vim';
 import { defineVimFileCommands } from './vim-commands.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 
 // One set of definitions, as in the app; each test swaps the behaviour behind it.
 let app;

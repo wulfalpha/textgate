@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom } from './test-dom.js';
+import { closeDom, installDom } from './test-dom.js';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { vim, getCM, Vim } from '@replit/codemirror-vim';
 import { cursorScale, fullHeightVimCursor, restoreFullCursor, widenBlankCursor } from './vim-cursor.js';
 
-installDom();
+const dom = installDom();
+test.after(() => closeDom(dom));
 
 function cursor({ top, height, color }) {
   const element = document.createElement('div');
