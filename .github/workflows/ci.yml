@@ -10,9 +10,10 @@ on:
   workflow_dispatch:
 
 # A newer commit to the same pull request replaces a run still waiting or in
-# progress. Runs on main are never cancelled, so every merge is checked.
+# progress. Other runs are grouped by commit, so a run on main never waits
+# behind another or is replaced, and every merge is checked.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
