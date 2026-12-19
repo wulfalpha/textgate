@@ -23,7 +23,7 @@ push a matching tag such as `v0.2.0`, check the draft release's packages, then p
 | [v0.1.6](releases/0.1.6-checklist.md) | 1 |
 | [v0.1.7](releases/0.1.7-checklist.md) | 0 |
 | [v0.2.0](releases/0.2.0-checklist.md) | 4 |
-| [v0.2.1](releases/0.2.1-checklist.md) (in preparation) | 7 |
+| [v0.2.1](releases/0.2.1-checklist.md) | 0 |
 
 ## Template for the next release
 
@@ -59,8 +59,9 @@ Preparation branch: `release/<version>`, based on main `<sha>`.
 
 ## Tag, draft and publication
 
-- [ ] Choose the approved main commit; create tag `v<version>` only after approval.
-- [ ] Confirm tagged Checks and Release jobs pass and the draft has all nine assets.
+- [ ] Confirm the Checks workflow passed on the exact commit selected from `main`.
+- [ ] After approval, create tag `v<version>` on that commit.
+- [ ] Confirm the Release workflow passed for that tag and the draft has all nine assets.
 - [ ] Put the final notes in the GitHub draft; publish only after approval.
 - [ ] Verify the public downloads and Latest release; record the evidence here.
 ```
