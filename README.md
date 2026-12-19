@@ -2,12 +2,13 @@
 
 A lightweight desktop Markdown editor built with Rust, Tauri 2, CodeMirror 6, and comrak.
 
-**Status: early release.** v0.2.0 adds ID-named notes, confirmed creation from
-missing links, backlinks, reviewed rename link updates and quick note search.
-It also includes crash recovery, restored tabs, outside-change detection and
-local images. Packages target Linux, Windows and macOS (Apple Silicon and Intel).
-Download [v0.2.0](https://github.com/wulfalpha/textgate/releases/tag/v0.2.0).
-See the [0.2.0 release notes](docs/releases/0.2.0.md),
+**Early release.** Textgate v0.2.1 adds full-text folder search and a Link Health
+report for missing or ambiguous note links and duplicate IDs. It also fixes
+link updates when renaming notes in files with CR-only line endings.
+
+Download [v0.2.1 for Linux, Windows or macOS](https://github.com/wulfalpha/textgate/releases/tag/v0.2.1)
+and [verify the checksums](docs/releases/0.2.1-sha256.txt).
+See the [0.2.1 release notes](docs/releases/0.2.1.md),
 [release checklist](docs/release-checklist.md),
 [package testing guide](docs/testing-0.1.4.md) and
 [contributor guide](CONTRIBUTING.md).
@@ -69,8 +70,8 @@ collaborators with access.
 For the Linux AppImage, make the downloaded file executable and run it:
 
 ```sh
-chmod +x Textgate_0.2.0_amd64.AppImage
-./Textgate_0.2.0_amd64.AppImage
+chmod +x Textgate_0.2.1_amd64.AppImage
+./Textgate_0.2.1_amd64.AppImage
 ```
 
 Open the macOS DMG and copy Textgate to Applications. Mac builds from the current
@@ -143,10 +144,9 @@ JavaScript, Rust, formatting, and Clippy checks on Linux, macOS, and Windows.
 ## Scope and next steps
 
 See the [current backlog](docs/improvements.md) for suggested priorities, existing
-follow-ups and links to historical reviews. ID-named notes, missing-note
-creation, backlinks, reviewed rename link updates and filename/ID search are
-implemented in the 0.2.0 source. Future features must preserve the Markdown file
-as the source of truth; the backlog is not a release commitment.
+follow-ups and links to historical reviews. The [0.2.2 plan](docs/plans/0.2.2.md)
+covers theme review, a Tokyo Night starter and optional local image checks.
+The Markdown file remains the source of truth. Planned features may change.
 
 Textgate has one window, with a tab for each open document. Closing a tab or
 quitting asks before discarding unsaved changes. Textgate keeps private

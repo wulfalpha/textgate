@@ -1,9 +1,9 @@
 # Current backlog
 
-Reviewed against the 0.2.0 source on 2026-12-15. This is a working backlog,
+This is a working backlog,
 not a release commitment. Package verification and publication status belong in
 the [release checklist](release-checklist.md) and
-[release notes](releases/0.2.0.md).
+[release notes](releases/0.2.1.md).
 
 ## Document contract
 
@@ -12,6 +12,11 @@ changes come from typing or explicit editing commands. Bulk link changes require
 a reviewed preview. Indexes and navigation views are derived, rebuildable data;
 private recovery checkpoints must not silently overwrite source files.
 See [contributor guidance](../CONTRIBUTING.md) for the preservation requirements.
+
+## Planned for 0.2.2
+
+See the [0.2.2 plan](plans/0.2.2.md) for the theme review, Tokyo Night
+example starter and optional local image checks in Link Health.
 
 ## Suggested next work
 
