@@ -16,24 +16,35 @@ export async function openHealthIssue(entry, { findOpen, show, open, current, se
   select({ anchor: line.from + offset });
 }
 
-export function renderLinkHealth({ document, container, status, warning, open }, { busy, result, error }) {
+export function renderLinkHealth({ document, container, status, warning, open, checkImages = false }, { busy, result, error }) {
   if (busy) {
     container.setAttribute('aria-busy', 'true');
     for (const button of container.querySelectorAll('button')) button.disabled = true;
-    status.textContent = 'Checking note links…';
+    status.textContent = checkImages ? 'Checking note links and local images…' : 'Checking note links…';
     return;
   }
   container.setAttribute('aria-busy', 'false');
-  const fingerprint = JSON.stringify([result, error]);
+  const fingerprint = JSON.stringify([result, error, checkImages]);
   const unchanged = container.dataset.health === fingerprint;
   container.dataset.health = fingerprint;
   warning.textContent = result?.warnings?.length ? `Partial results: ${result.warnings.join(' ')}` : '';
+  const checked = result && `${result.scanned} ${result.scanned === 1 ? 'note' : 'notes'} checked`;
   status.textContent = error ?? (result.entries.length
-    ? `${result.entries.length} ${result.entries.length === 1 ? 'issue' : 'issues'} · ${result.scanned} notes checked`
-    : result.warnings.length ? 'No issues found in the links checked; the scan is incomplete.' : `No note-link issues found · ${result.scanned} notes checked`);
+    ? `${result.entries.length} ${result.entries.length === 1 ? 'issue' : 'issues'} · ${checked}`
+    : result.warnings.length ? 'No issues found in the links checked; the scan is incomplete.' : `No ${checkImages ? "link or image" : "note-link"} issues found · ${checked}`);
   if (unchanged) { for (const button of container.querySelectorAll('button')) button.disabled = false; return; }
   container.replaceChildren();
-  for (const entry of result?.entries ?? []) {
+  const entries = result?.entries ?? [];
+  const image = (entry) => entry.kind.endsWith('_image');
+  const ordered = checkImages ? [...entries.filter((e) => !image(e)), ...entries.filter(image)] : entries;
+  let group;
+  for (const entry of ordered) {
+    if (checkImages && group !== image(entry)) {
+      group = image(entry);
+      const heading = document.createElement('h3');
+      heading.textContent = group ? 'Local images' : 'Note links';
+      container.append(heading);
+    }
     const button = document.createElement('button'); button.type = 'button';
     const title = document.createElement('span'), message = document.createElement('span');
     title.textContent = `${entry.label}${entry.line ? `:${entry.line}` : ''}`;

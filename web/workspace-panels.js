@@ -5,7 +5,7 @@ import { createBacklinks, renderBacklinks, openBacklink } from './backlinks.js';
 
 // The Backlinks and Link Health sidebar panels. Both refresh in the background
 // from a frozen snapshot of the open tabs, and only while they are visible.
-export function createWorkspacePanels({ document, window: win, view, tabs, stateOf, invoke, isTauri, run, fileTree,
+export function createWorkspacePanels({ document, storage, window: win, view, tabs, stateOf, invoke, isTauri, run, fileTree,
   sidebarView, tabWithDocument, showTab, openFile }) {
   const byId = (id) => document.getElementById(id);
   const backlinks = createBacklinks({
@@ -41,22 +41,27 @@ export function createWorkspacePanels({ document, window: win, view, tabs, state
       }) }, state),
   });
   // Reuse the snapshot-aware background refresh controller used by backlinks.
+  const images = byId('check-local-images');
+  const imageKey = 'textgate.health.checkImages';
+  try { images.checked = storage?.getItem(imageKey) === 'true'; } catch { images.checked = false; }
   let healthSnapshot = null;
   const linkHealth = createBacklinks({
     visible: () => sidebarView() === 'link-health' && !document.querySelector('main').classList.contains('hide-outline'),
     capture: () => {
       if (!fileTree.root) throw new Error('Open a folder to check its note links.');
-      return captureSearch({ root: () => fileTree.root, tabs, stateOf });
+      const snapshot = captureSearch({ root: () => fileTree.root, tabs, stateOf });
+      const checkImages = images.checked;
+      return { ...snapshot, checkImages, unchanged: () => checkImages === images.checked && snapshot.unchanged() };
     },
     query: async (snapshot) => {
       if (!isTauri()) throw new Error('Run the desktop app to check workspace links.');
       const buffers = await Promise.all(snapshot.frozen.filter(({ path }) => path).map(async ({ tab, doc }) =>
         ({ document: await tab.file.id(), contents: doc.toString() })));
-      const result = await invoke('workspace_link_health', { workspace: snapshot.workspace.path, buffers });
+      const result = await invoke('workspace_link_health', { workspace: snapshot.workspace.path, buffers, checkImages: snapshot.checkImages });
       if (snapshot.unchanged()) healthSnapshot = snapshot;
       return result;
     },
-    render: (state) => renderLinkHealth({ document, container: byId('link-health'), status: byId('link-health-status'), warning: byId('link-health-warning'),
+    render: (state) => renderLinkHealth({ document, checkImages: images.checked, container: byId('link-health'), status: byId('link-health-status'), warning: byId('link-health-warning'),
       open: (entry) => run(async () => {
         if (!healthSnapshot?.unchanged()) { linkHealth.refresh(); throw new Error('The notes changed. Refresh Link Health.'); }
         await openHealthIssue(entry, { findOpen: tabWithDocument, show: showTab, open: openFile, current: () => view.state.doc,
@@ -66,6 +71,15 @@ export function createWorkspacePanels({ document, window: win, view, tabs, state
           },
         });
       }) }, state),
+  });
+  images.addEventListener('change', () => {
+    try { storage?.setItem(imageKey, String(images.checked)); } catch { /* session only */ }
+    healthSnapshot = null;
+    const container = byId('link-health');
+    container.replaceChildren();
+    delete container.dataset.health;
+    byId('link-health-warning').textContent = '';
+    linkHealth.invalidate();
   });
   win.addEventListener('focus', () => linkHealth.refresh());
   win.addEventListener('pagehide', () => linkHealth.dispose());

@@ -766,7 +766,7 @@ async function restoreSession() {
   sessionRecovery = session.createRecovery();
   await session.restore(sessionRecovery);
 }
-({ backlinks, linkHealth } = createWorkspacePanels({ document, window, view, tabs, stateOf, invoke, isTauri, run, fileTree,
+({ backlinks, linkHealth } = createWorkspacePanels({ document, storage, window, view, tabs, stateOf, invoke, isTauri, run, fileTree,
   sidebarView, tabWithDocument, showTab, openFile }));
 
 // Native requests stay in Rust's queue while recovery is being restored.

@@ -47,6 +47,7 @@ pub struct OpenBuffer {
 pub(crate) struct Link {
     pub(crate) path: String,
     pub(crate) wiki: bool,
+    pub(crate) image: bool,
     pub(crate) line: usize,
     pub(crate) column: usize,
     pub(crate) context: String,
@@ -105,6 +106,10 @@ fn decode_path(path: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 pub(crate) fn parse(text: String) -> Parsed {
+    parse_links(text, false)
+}
+
+pub(crate) fn parse_links(text: String, check_images: bool) -> Parsed {
     let arena = Arena::new();
     let root = parse_document(&arena, &text, &markdown::options());
     let lines: Vec<_> = text.lines().collect();
@@ -112,9 +117,17 @@ pub(crate) fn parse(text: String) -> Parsed {
     let mut truncated = false;
     for node in root.descendants() {
         let data = node.data.borrow();
-        let (url, wiki) = match &data.value {
-            NodeValue::Link(link) => (&link.url, false),
-            NodeValue::WikiLink(link) if !link.embed => (&link.url, true),
+        let (url, wiki, image) = match &data.value {
+            NodeValue::Link(link) => (link.url.as_str(), false, false),
+            NodeValue::Image(link) if check_images => {
+                // Preview strips query and fragment before decoding the path.
+                (
+                    link.url.split(['?', '#']).next().unwrap_or_default(),
+                    false,
+                    true,
+                )
+            }
+            NodeValue::WikiLink(link) if !link.embed => (link.url.as_str(), true, false),
             _ => continue,
         };
         let Some(path) = link_path(url) else { continue };
@@ -134,6 +147,7 @@ pub(crate) fn parse(text: String) -> Parsed {
         links.push(Link {
             path,
             wiki,
+            image,
             line: position.line,
             column,
             context: source_line.chars().take(240).collect(),

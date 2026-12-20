@@ -178,6 +178,11 @@ The Themes dialog shows the exact directory used by your installation. Copy a st
 theme to `my-theme.css`, edit it, then press **Reload** to refresh the picker and
 apply changes. Reload is manual; no restart is needed. The selected filename is
 saved in `textgate/theme.txt` beside the themes directory and restored at startup.
+For a dark example, save the [Tokyo Night starter](../../examples/themes/tokyo-night.css)
+as `tokyo-night.css` in that directory. Choose **Reload**, then select it.
+To experiment, copy it under a new name and edit the grouped color variables.
+Use **Default** to return to the built-in light appearance.
+
 Theme files must be UTF-8, regular `.css` files, at most 1 MiB (no symlinks).
 
 Themes are ordinary CSS appended after the app stylesheet. You can override any

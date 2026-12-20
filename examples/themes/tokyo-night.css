@@ -1,0 +1,40 @@
+/* Tokyo Night example for Textgate. Palette inspired by
+   https://github.com/enkia/tokyo-night-vscode-theme
+   Copy this file into your themes folder, then choose Reload in Themes. */
+:root {
+  color-scheme: dark;
+
+  /* Editor and panels */
+  --tg-background: #1a1b26;
+  --tg-surface: #1f2335;
+  --tg-sidebar: #16161e;
+  --tg-text: #c0caf5;
+  --tg-muted: #a9b1d6;
+  --tg-border: #414868;
+  --tg-border-soft: #292e42;
+  --tg-hover: #292e42;
+
+  /* Controls, focus and alerts */
+  --tg-accent: #7aa2f7;
+  --tg-on-accent: #16161e;
+  --tg-focus: #7dcfff;
+  --tg-warning: #e0af68;
+  --tg-error: #f7768e;
+
+  /* Code blocks, line numbers and overlays */
+  --tg-code-background: #24283b;
+  --tg-gutter: #929bc3;
+  --tg-selection: #7aa2f744;
+  --tg-active-line: #7aa2f70d;
+  --tg-backdrop: #00000088;
+
+  /* Syntax highlighting */
+  --tg-syntax-keyword: #bb9af7;
+  --tg-syntax-string: #9ece6a;
+  --tg-syntax-number: #ff9e64;
+
+  /* Fonts with system fallbacks */
+  --tg-font-ui: Inter, system-ui, sans-serif;
+  --tg-font-mono: 'iA Writer Mono S', ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --tg-font-document: 'iA Writer Quattro S', system-ui, sans-serif;
+}
