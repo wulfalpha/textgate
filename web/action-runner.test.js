@@ -53,3 +53,33 @@ test('native opens queue behind a write and preserve order after an error', asyn
   assert.deepEqual(order, ['saved', 'first', 'second']);
   assert.deepEqual(errors, ['bad file']);
 });
+
+test('DHD dispatches Save before queued recovery or a native open can take the runner', async () => {
+  const order = [];
+  const run = createActionRunner({ onBusy: assert.fail, onError: assert.fail });
+  let select, finishSave;
+  const palette = run(() => new Promise(resolve => { select = resolve; }), id => {
+    assert.equal(id, 'save');
+    void run(() => new Promise(resolve => {
+      order.push('save');
+      finishSave = resolve;
+    }));
+  });
+  const recovery = run.enqueue(() => order.push('recovery'), { silent: true });
+  const open = run.enqueue(() => order.push('open'));
+  select('save');
+  await palette;
+  assert.deepEqual(order, ['save']);
+  finishSave();
+  await Promise.all([recovery, open]);
+  assert.deepEqual(order, ['save', 'recovery', 'open']);
+});
+
+test('cancelling DHD releases queued work without dispatch', async () => {
+  const run = createActionRunner({ onBusy: assert.fail, onError: assert.fail });
+  let recovered = false;
+  const palette = run(async () => null, assert.fail);
+  const pending = run.enqueue(() => { recovered = true; }, { silent: true });
+  await Promise.all([palette, pending]);
+  assert.equal(recovered, true);
+});
