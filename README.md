@@ -145,7 +145,7 @@ JavaScript, Rust, formatting, and Clippy checks on Linux, macOS, and Windows.
 ## Scope and next steps
 
 See the [current backlog](docs/improvements.md) for suggested priorities, existing
-follow-ups and links to historical reviews. The [0.2.2 plan](docs/plans/0.2.2.md)
+follow-ups and links to historical reviews. The [0.2.2 release preview](docs/releases/0.2.2.md)
 covers theme review, a Tokyo Night starter and optional local image checks.
 The Markdown file remains the source of truth. Planned features may change.
 
