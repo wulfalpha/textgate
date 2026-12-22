@@ -2,13 +2,13 @@
 
 A lightweight desktop Markdown editor built with Rust, Tauri 2, CodeMirror 6, and comrak.
 
-**Early release.** Textgate v0.2.2 introduces the Naquda and Abydos theme
-starters, improves selection contrast and adds optional local image checks
-to Link Health. [Try Tokyo Night or make your own theme](themes/README.md).
+**Early release.** Textgate v0.2.3 adds the DHD command palette. Press
+**Ctrl/Cmd+P** and type `colors` to open Themes or `headings` to show the
+outline. **Quick Note Search now uses Ctrl/Cmd+Shift+P.**
 
-Download [v0.2.2 for Linux, Windows or macOS](https://github.com/wulfalpha/textgate/releases/tag/v0.2.2)
-and [verify the checksums](docs/releases/0.2.2-sha256.txt).
-See the [0.2.2 release notes](docs/releases/0.2.2.md),
+Download [v0.2.3 for Linux, Windows or macOS](https://github.com/wulfalpha/textgate/releases/tag/v0.2.3)
+and [verify the checksums](docs/releases/0.2.3-sha256.txt).
+See the [0.2.3 release notes](docs/releases/0.2.3.md),
 [release checklist](docs/release-checklist.md),
 [package testing guide](docs/testing-0.1.4.md) and
 [contributor guide](CONTRIBUTING.md).
@@ -71,8 +71,8 @@ collaborators with access.
 For the Linux AppImage, make the downloaded file executable and run it:
 
 ```sh
-chmod +x Textgate_0.2.2_amd64.AppImage
-./Textgate_0.2.2_amd64.AppImage
+chmod +x Textgate_0.2.3_amd64.AppImage
+./Textgate_0.2.3_amd64.AppImage
 ```
 
 Open the macOS DMG and copy Textgate to Applications. Mac builds from the current
@@ -145,8 +145,8 @@ JavaScript, Rust, formatting, and Clippy checks on Linux, macOS, and Windows.
 ## Scope and next steps
 
 See the [current backlog](docs/improvements.md) for suggested priorities, existing
-follow-ups and links to historical reviews. The [0.2.3 plan](docs/plans/0.2.3.md)
-covers the DHD command palette.
+follow-ups and links to historical reviews. See the [keyboard guide](docs/guide/keyboard-shortcuts.md)
+for the command palette and Vim shortcuts.
 The Markdown file remains the source of truth. Planned features may change.
 
 Textgate has one window, with a tab for each open document. Closing a tab or
