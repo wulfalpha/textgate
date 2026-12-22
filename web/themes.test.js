@@ -22,10 +22,13 @@ test('themes restore, select, reload, reset and preserve last theme on failure',
     assert.equal(command, 'theme_state');
     if (fail) throw new Error('Cannot read theme');
     if (selection !== null) saved = selection;
-    return { themes: ['dark.css', 'custom.css'], directory: '/config/textgate/themes', selected: saved, css: saved ? css : '', warning: null };
+    return { themes: ['dark.css', 'light.css', 'custom.css'], directory: '/config/textgate/themes', selected: saved, css: saved ? css : '', warning: null };
   };
   await setupThemes({ document, desktop: true, invoke });
   assert.equal($('theme-select').value, 'dark.css');
+  assert.deepEqual(Array.from($('theme-select').options, option => option.textContent), [
+    'Default', 'System (light or dark)', 'Naquda (dark.css)', 'Abydos (light.css)', 'custom.css',
+  ]);
   assert.equal($('custom-theme').textContent, css);
   assert.equal($('theme-directory').textContent, '/config/textgate/themes');
   $('theme-select').value = 'custom.css';

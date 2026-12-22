@@ -161,8 +161,9 @@ code blocks, URLs, raw HTML and YAML front matter are not checked.
 
 ## CSS themes
 
-Open **View → Themes…** and use the **Theme** picker. Textgate creates editable `light.css`
-and `dark.css` files on first use, preserving existing files. **Default** always
+Open **View → Themes…** and use the **Theme** picker. Textgate creates editable
+[theme starters](../../themes/README.md) on first use, preserving existing files.
+Choose **Abydos** (`light.css`) for light or **Naquda** (`dark.css`) for dark. **Default** always
 restores the built-in light appearance, even if you have edited `light.css`.
 **System (light or dark)** follows your operating system: the built-in light
 appearance, switching to your `dark.css` whenever the system is in dark mode.

@@ -1,3 +1,8 @@
+const starterLabels = new Map([
+  ['dark.css', 'Naquda (dark.css)'],
+  ['light.css', 'Abydos (light.css)'],
+]);
+
 // Themes are appended as text, never interpreted as HTML. The desktop CSP still
 // applies to CSS resources; local config files do not become public asset URLs.
 export function applyTheme(document, css) {
@@ -26,7 +31,7 @@ export function setupThemes({ document, desktop, invoke }) {
     picker.disabled = reload.disabled = true;
     try {
       const state = await invoke('theme_state', { selection });
-      const options = [['', 'Default'], ['system', 'System (light or dark)'], ...state.themes.map((name) => [name, name])];
+      const options = [['', 'Default'], ['system', 'System (light or dark)'], ...state.themes.map((name) => [name, starterLabels.get(name) ?? name])];
       picker.replaceChildren(...options.map(([value, label]) => {
         const option = document.createElement('option');
         option.value = value; option.textContent = label; return option;
