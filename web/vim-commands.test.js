@@ -5,6 +5,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { vim, getCM, Vim } from '@replit/codemirror-vim';
 import { defineVimFileCommands } from './vim-commands.js';
+import { vimSearchMessages } from './vim-messages.js';
 
 const dom = installDom();
 test.after(() => closeDom(dom));
@@ -14,7 +15,6 @@ let app;
 defineVimFileCommands(Vim, {
   run: (action) => app.run(action),
   save: () => app.save(), saveAs: () => app.saveAs(),
-  quickSearch: () => app.calls.push('quickSearch'),
   isDirty: () => app.dirty, close: () => app.close(), message: (text) => app.message(text),
   tabs: {
     step: (offset) => app.calls.push(`step ${offset}`), go: (position) => app.calls.push(`go ${position}`),
@@ -33,24 +33,25 @@ function setup({ dirty = false, saved = true, anyDirty = dirty } = {}) {
     close: async () => { calls.push('close'); },
     message: (text) => calls.push(`message: ${text}`),
   };
-  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: 'text', extensions: [vim()] }) });
+  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: 'text', extensions: [vim(), vimSearchMessages] }) });
   const ex = async (input) => { Vim.handleEx(getCM(view), input); await Promise.all(pending); };
   const keys = (input) => { for (const key of input) Vim.handleKey(getCM(view), key, 'user'); };
   return { calls, ex, keys, view, done: () => view.destroy() };
 }
 
-test('/ in Normal mode opens quick note search without editing; Insert mode keeps literal slash', () => {
+test('/ searches the current note by regex in Normal mode and stays literal in Insert mode', () => {
   const { calls, keys, view, done } = setup();
   keys('/');
-  assert.deepEqual(calls, ['quickSearch']);
+  const input = view.dom.querySelector('.cm-vim-panel input');
+  input.value = 'x.';
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+  assert.equal(view.state.selection.main.head, 2);
   assert.equal(view.state.doc.toString(), 'text');
-  assert.equal(getCM(view).state.vim.insertMode, false);
-  assert.equal(view.dom.querySelector('.cm-vim-panel'), null);
   keys('i');
   assert.equal(getCM(view).state.vim.insertMode, true);
   // Unhandled printable keys go to CodeMirror's normal text input in Insert mode.
   assert.equal(Vim.findKey(getCM(view), '/', 'user'), undefined);
-  assert.deepEqual(calls, ['quickSearch']);
+  assert.deepEqual(calls, []);
   done();
 });
 
@@ -144,11 +145,28 @@ test('file names are not accepted by :w or :wq', async () => {
   done();
 });
 
-test('substitute and other s-commands still work alongside :saveas', async () => {
-  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: 'cat', extensions: [vim()] }) });
-  Vim.handleEx(getCM(view), 's/cat/dog/');
-  assert.equal(view.state.doc.toString(), 'dog');
+test(':%s replaces regex captures across lines alongside :saveas', async () => {
+  const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: 'cat1 cat2\ncat3 dog', extensions: [vim(), vimSearchMessages] }) });
+  assert.equal(Vim.getOption('pcre'), false);
+  Vim.handleEx(getCM(view), String.raw`%s/cat\([0-9]\)/dog-\1/g`);
+  assert.equal(view.state.doc.toString(), 'dog-1 dog-2\ndog-3 dog');
   // Dismiss the substitution message; its 15 s close timer would hold the test process open.
-  view.dom.querySelector('.cm-vim-message').click();
+  const message = view.dom.querySelector('.cm-vim-message');
+  message.click();
+  assert.match(message.textContent, /Found 3 matches/);
+  assert.doesNotMatch(message.textContent, /nopcre/);
   view.destroy();
+});
+
+test(':set pcre enables JavaScript regex captures', async () => {
+  const { view, ex, done } = setup();
+  try {
+    await ex('set pcre');
+    await ex('s/t(ex)t/[$1]/');
+    view.dom.querySelector('.cm-vim-message').click();
+    assert.equal(view.state.doc.toString(), '[ex]');
+  } finally {
+    await ex('set nopcre');
+    done();
+  }
 });

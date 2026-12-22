@@ -165,3 +165,13 @@ test('deleting the first column cannot turn remaining text into a heading', t =>
   assert.equal(applyAction(view, 'A', 'delete-column'), '| # B | C\n| --- | :---:\n| - item | z');
   assert.ok(tableCommands(view, 4).length);
 });
+
+test('DHD targets the last column at line end with or without outer pipes', t => {
+  for (const doc of ['A|B\n---|---\nx|y', '| A | B |\n| --- | --- |\n| x | y |']) {
+    const view = editor(t, false, doc);
+    for (const number of [1, 2, 3]) {
+      view.dispatch({ selection: { anchor: view.state.doc.line(number).to } });
+      assert.equal(tableCommands(view)[0]?.column, 1, 'line ' + number);
+    }
+  }
+});

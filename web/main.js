@@ -19,6 +19,7 @@ import { vim, getCM, Vim } from '@replit/codemirror-vim';
 import { fullHeightVimCursor } from './vim-cursor.js';
 import { readVimEnabled, storeVimEnabled } from './vim-preference.js';
 import { defineVimFileCommands } from './vim-commands.js';
+import { vimSearchMessages } from './vim-messages.js';
 import { spellcheck, readSpellcheck, storeSpellcheck } from './spellcheck.js';
 import createDOMPurify from 'dompurify';
 import { listen } from '@tauri-apps/api/event';
@@ -387,7 +388,7 @@ async function tabWithDocument(id) {
   for (const tab of tabs.list) if (await tab.file.id() === id) return tab;
   return null;
 }
-function vimExtensions() { return [vim(), fullHeightVimCursor]; }
+function vimExtensions() { return [vim(), vimSearchMessages, fullHeightVimCursor]; }
 function extensions(initialFormat = defaultFormat) {
   return [vimMode.of(vimEnabled ? vimExtensions() : []), basicSetup, preserveDocumentFormat(initialFormat), numbersMode.of(relativeNumbers ? relativeLineNumbers() : []),
     spellcheckMode.of(spellchecking ? spellcheck() : []),
@@ -590,8 +591,6 @@ defineVimFileCommands(Vim, {
   run,
   save: () => saveDocument(),
   saveAs: () => saveDocument(true),
-  // Defer until Vim finishes handling / before moving focus to the dialog.
-  quickSearch: () => new Promise((resolve, reject) => setTimeout(() => { quickNoteSearch().then(resolve, reject); }, 0)),
   isDirty: () => dirty(),
   // Callers have already saved or chosen to discard, so close the tab without
   // asking; closing the last one closes the window.

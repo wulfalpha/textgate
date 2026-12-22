@@ -8,6 +8,9 @@ const alignments = ['Left', 'Center', 'Right', 'Default'];
 // Use parser boundaries for source rows so escaped pipes and empty cells
 // don't shift the column index. Only the separator row has plain pipe syntax.
 function tableColumn(state, pos, column) {
+  // At line end the forward syntax lookup misses the row or its closing pipe.
+  const line = state.doc.lineAt(pos);
+  if (column == null && pos === line.to && line.length) pos--;
   let table = syntaxTree(state).resolveInner(pos, 1);
   while (table && table.name !== 'Table') table = table.parent;
   if (!table || table.from < frontMatterEnd(state.doc.sliceString(0, 65536))) return null;
