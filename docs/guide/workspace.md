@@ -75,7 +75,7 @@ Focus and periodic checks cover missed notifications. See the
 
 ## Quick note search
 
-Choose **File → Quick Note Search…** or press **Ctrl/Cmd+P** to find notes in
+Choose **File → Quick Note Search…** or press **Ctrl/Cmd+Shift+P** to find notes in
 the open folder by filename or timestamp ID. Matching ignores case; words can
 also match folder names. Results show relative paths. Use ↑/↓ and Enter, or click
 a result, to open it. Escape cancels. Already-open notes keep their existing tab,

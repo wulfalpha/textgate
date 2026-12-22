@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { undoDepth, redoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
+import { getCM } from '@replit/codemirror-vim';
 import { ensureSyntaxTree, forceParsing } from '@codemirror/language';
 import { closeSearchPanel } from '@codemirror/search';
 import { fencedLanguage } from './source-language.js';
@@ -27,8 +29,8 @@ test('app wiring', async (t) => {
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   const tabButtons = () => [...document.querySelectorAll('#tabbar [role="tab"]')];
   const selected = () => tabButtons().map((button) => button.getAttribute('aria-selected'));
-  const nativeKey = (key, platform = 'Win32') => {
-    const event = new window.KeyboardEvent('keydown', { key, ctrlKey: true, cancelable: true });
+  const nativeKey = (key, platform = 'Win32', shiftKey = false) => {
+    const event = new window.KeyboardEvent('keydown', { key, ctrlKey: true, shiftKey, cancelable: true });
     handleAppKeydown(event, { native: true, platform });
     return event;
   };
@@ -74,6 +76,39 @@ test('app wiring', async (t) => {
     $('view-outline').click();
     assert.equal($('outline-panel').hidden, false);
     assert.equal($('sidebar-outline').getAttribute('aria-selected'), 'true');
+  });
+
+  const palette = $('dhd-dialog'), query = $('dhd-input');
+  palette.showModal = () => { palette.open = true; };
+  palette.close = () => { palette.open = false; };
+  const openPalette = value => {
+    assert.ok(press('p', 80, { ctrlKey: true }).defaultPrevented);
+    assert.equal(document.activeElement, query);
+    query.value = value;
+    query.dispatchEvent(new window.Event('input'));
+  };
+  const paletteKey = async key => {
+    query.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+    await tick();
+    assert.equal(palette.open, false);
+  };
+
+  await t.test('DHD switches modes and reflects Preview availability and changes on reopen', async () => {
+    openPalette('split view');
+    assert.equal($('dhd-option-toggle-preview').getAttribute('aria-disabled'), 'true');
+    await paletteKey('Escape');
+    openPalette('source');
+    await paletteKey('Enter');
+    assert.equal($('view-source').getAttribute('aria-pressed'), 'true');
+    for (const checked of ['true', 'false']) {
+      openPalette('split view');
+      assert.equal($('dhd-option-toggle-preview').getAttribute('aria-checked'), checked);
+      await paletteKey('Enter');
+      assert.equal(document.querySelector('main').classList.contains('hide-preview'), checked === 'true');
+    }
+    openPalette('live');
+    await paletteKey('Enter');
+    assert.equal(text(), original);
   });
 
   await t.test('switching modes leaves the Markdown unchanged', async () => {
@@ -240,12 +275,41 @@ test('app wiring', async (t) => {
     view.dispatch({ selection: { anchor: view.state.doc.line(2).from } });
   });
 
+  await t.test('cancelling DHD preserves unsaved CodeMirror selections and history in both modes', async () => {
+    for (const mode of ['live', 'source']) {
+      $('mode-' + mode).click();
+      view.focus();
+      view.dispatch({ selection: { anchor: 9, head: 2 } });
+      const before = view.state;
+      assert.ok($('dirty').textContent);
+      openPalette('save');
+      await paletteKey('Escape');
+      assert.equal(document.activeElement, view.contentDOM);
+      assert.equal(view.state.doc, before.doc);
+      assert.ok(view.state.selection.eq(before.selection));
+      assert.equal(undoDepth(view.state), undoDepth(before));
+      assert.equal(redoDepth(view.state), redoDepth(before));
+      assert.ok($('dirty').textContent);
+    }
+    view.dispatch({ selection: { anchor: view.state.doc.line(2).from } });
+  });
+
   await t.test('Vim works in Live mode', async () => {
     // Vim works in both modes.
     $('mode-live').click();
     $('vim').click();
     assert.match($('editor-status').textContent, /^Live · Vim NORMAL/);
+    openPalette('themes');
+    await paletteKey('Escape');
+    assert.match($('editor-status').textContent, /^Live · Vim NORMAL/);
     press('i', 73);
+    await tick();
+    assert.equal(getCM(view).state.vim.insertMode, true);
+    assert.match($('editor-status').textContent, /^Live · Vim INSERT/, 'before opening');
+    openPalette('save');
+    await paletteKey('Escape');
+    assert.equal(getCM(view).state.vim.insertMode, true);
+    assert.match($('editor-status').textContent, /^Live · Vim INSERT/);
     assert.equal(press('Tab', 9).defaultPrevented, true);
     assert.match(view.state.doc.line(2).text, /^\s+def greet/);
     press('Escape', 27);
@@ -376,12 +440,12 @@ test('app wiring', async (t) => {
     assert.equal(nativeKey('s').defaultPrevented, true);
     await tick();
     assert.match($('status').textContent, /desktop|tauri dev/, 'Ctrl+S reaches the save action');
-    assert.equal($('quick-search').dataset.shortcut, 'CmdOrCtrl+P');
-    assert.equal(nativeKey('p', 'MacIntel').defaultPrevented, false);
-    assert.equal(nativeKey('p', 'Linux x86_64').defaultPrevented, false);
-    assert.equal(nativeKey('p').defaultPrevented, true);
+    assert.equal($('quick-search').dataset.shortcut, 'CmdOrCtrl+Shift+P');
+    assert.equal(nativeKey('P', 'MacIntel', true).defaultPrevented, false);
+    assert.equal(nativeKey('P', 'Linux x86_64', true).defaultPrevented, false);
+    assert.equal(nativeKey('P', 'Win32', true).defaultPrevented, true);
     await tick();
-    assert.match($('status').textContent, /desktop app to search/, 'Ctrl+P reaches Quick Note Search');
+    assert.match($('status').textContent, /desktop app to search/, 'Ctrl+Shift+P reaches Quick Note Search');
     assert.equal($('search-folder').dataset.shortcut, 'CmdOrCtrl+Shift+F');
     for (const platform of ['Win32', 'MacIntel', 'Linux x86_64']) {
       const event = new window.KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, cancelable: true });
@@ -402,6 +466,53 @@ test('app wiring', async (t) => {
     assert.equal(noteKey('Win32').defaultPrevented, true);
     await tick();
     assert.match($('status').textContent, /create notes in a folder/, 'Ctrl+Alt+N reaches New Note');
+  });
+
+  await t.test('DHD routes shortcuts, releases the runner and rechecks enabled state', async () => {
+    const dialog = $('dhd-dialog'), input = $('dhd-input');
+    const choose = query => {
+      input.value = query;
+      input.dispatchEvent(new window.Event('input'));
+      input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    };
+    for (const platform of ['MacIntel', 'Linux x86_64', 'Win32']) {
+      const mac = platform === 'MacIntel';
+      const event = new window.KeyboardEvent('keydown', {
+        key: 'p', ctrlKey: !mac, metaKey: mac, cancelable: true,
+      });
+      handleAppKeydown(event, { native: true, platform });
+      assert.equal(event.defaultPrevented, platform === 'Win32');
+      assert.equal(dialog.open, platform === 'Win32');
+    }
+    $('status').textContent = '';
+    choose('quick note');
+    await tick();
+    assert.equal(dialog.open, false);
+    assert.match($('status').textContent, /desktop app to search/);
+
+    const themes = $('theme-dialog');
+    let opened = 0;
+    themes.showModal = () => {
+      assert.equal(dialog.open, false);
+      opened++;
+      themes.open = true;
+    };
+    assert.ok(press('p', 80, { metaKey: true }).defaultPrevented);
+    choose('colors');
+    choose('colors');
+    await tick();
+    assert.equal(opened, 1);
+    assert.equal(themes.open, true);
+    press('p', 80, { ctrlKey: true });
+    assert.equal(dialog.open, false);
+    themes.open = false;
+    $('command-palette').click();
+    assert.equal(dialog.open, true);
+    $('theme-info').disabled = true;
+    choose('colors');
+    await tick();
+    $('theme-info').disabled = false;
+    assert.equal(opened, 1);
   });
 
   await t.test('closing a tab with unsaved changes asks first', async () => {
