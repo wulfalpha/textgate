@@ -26,6 +26,19 @@ spell checking, and themes.
 | Search folder contents | Ctrl/Cmd+Shift+F |
 | File browser menu | Menu key or Shift+F10 |
 
+## Command Palette (DHD)
+
+Press **Ctrl/Cmd+P** or choose **View → Command Palette (DHD)…**.
+Type a command name or a related word. For example, type `colors` and press
+**Enter** to open Themes. Use **↑** and **↓** to move between available
+commands, click a result to run it, or press **Esc** to cancel.
+
+A checkmark shows an active setting. Disabled commands stay visible with
+a reason. To find a note instead, use **Ctrl/Cmd+Shift+P** for
+[Quick Note Search](workspace.md#quick-note-search).
+
+## Vim bindings
+
 Choose **View → Vim bindings** to enable Vim editing in either mode. The status
 bar shows the current Vim mode. Vim is off by default; turning it on or off is
 remembered across sessions. In Vim Normal mode, `/` opens Quick Note Search; in Insert mode it
