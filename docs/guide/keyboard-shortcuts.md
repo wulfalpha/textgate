@@ -21,7 +21,8 @@ spell checking, and themes.
 | Check or uncheck tasks on the selected lines | Ctrl/Cmd+Shift+X |
 | Move between tabs, sidebar, editor and preview | F6 / Shift+F6 |
 | Rename / move to trash (file browser) | F2 / Delete (Cmd+Backspace on macOS) |
-| Quick note search | Ctrl/Cmd+P |
+| Command Palette (DHD) | Ctrl/Cmd+P |
+| Quick note search | Ctrl/Cmd+Shift+P |
 | Search folder contents | Ctrl/Cmd+Shift+F |
 | File browser menu | Menu key or Shift+F10 |
 

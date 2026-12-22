@@ -69,13 +69,12 @@ export function createAppKeys({ document, navigator, view, tabs, isTauri, run, n
       event.preventDefault(); event.stopPropagation(); byId('search-folder').click(); return;
     }
     if (!['n', 'o', 's', 'q', 'w', 'p'].includes(key)) return;
-    if (key === 'p' && event.shiftKey) return;
     event.preventDefault();
     event.stopPropagation();
     if (key === 'w') byId('close-tab').click();
     if (key === 'n') byId('new').click();
     if (key === 'o') byId('open').click();
-    if (key === 'p') byId('quick-search').click();
+    if (key === 'p') byId(event.shiftKey ? 'quick-search' : 'command-palette').click();
     if (key === 's') run(() => save(event.shiftKey));
     if (key === 'q') byId('quit').click();
   }
