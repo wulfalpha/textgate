@@ -1,3 +1,4 @@
+import { applyTheme } from './themes.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,6 +25,29 @@ test('browser fallback renders GFM tables and strikethrough', async () => {
   const output = html(await render('| Name | Status |\n| --- | --- |\n| Textgate | ~~pending~~ |'));
   assert.match(output, /<table>/);
   assert.match(output, /<del>pending<\/del>/);
+});
+
+test('Live and Preview honor GFM column alignment in headers and body cells', async (t) => {
+  const dom = new JSDOM('<style></style><div id="preview"></div><div class="cm-lp-table"></div>');
+  t.after(() => dom.window.close());
+  const { document, getComputedStyle } = dom.window;
+  document.querySelector('style').textContent = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  const render = createRenderer({ desktop: false, purifier });
+  const source = '| Default | Left | Center | Right |\n| --- | :--- | :---: | ---: |\n| a | b | c | d |';
+  for (const file of [null, 'themes/light.css', 'themes/dark.css', 'examples/themes/tokyo-night.css']) {
+    const css = file ? readFileSync(new URL('../' + file, import.meta.url), 'utf8') : '';
+    assert.equal(applyTheme(document, css), null, file);
+    if (file) assert.ok(getComputedStyle(document.documentElement).getPropertyValue('--tg-text').trim() ===
+      css.match(/--tg-text: ([^;]+)/)[1]);
+    for (const container of document.querySelectorAll('#preview, .cm-lp-table')) {
+      container.replaceChildren(await render(source));
+      for (const row of container.querySelectorAll('tr')) {
+        assert.deepEqual(Array.from(row.cells, cell => getComputedStyle(cell).textAlign),
+          ['left', 'left', 'center', 'right']);
+      }
+      assert.equal(container.querySelectorAll('tr').length, 2);
+    }
+  }
 });
 
 test('desktop rendering goes through the Rust command', async () => {

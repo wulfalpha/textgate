@@ -11,6 +11,10 @@ each name alongside its filename so you can find the right file to edit.
 
 ## Make your first theme
 
+Only the starter color and font variables and light or dark `color-scheme` in
+`:root` are supported. Textgate ignores selector overrides so Markdown keeps
+control of alignment, emphasis and document structure.
+
 1. In the desktop app, open **View → Themes…**. Find the folder shown there.
 2. Copy one of the two files already in that folder to `my-theme.css`.
    To start from Tokyo Night, save the [raw example CSS](https://raw.githubusercontent.com/wulfalpha/textgate/1e72bd289f3e1cd657a9570f616e9b344a73ba11/examples/themes/tokyo-night.css) there instead.

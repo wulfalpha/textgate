@@ -77,3 +77,33 @@ test('browser-only mode explains native config and CSS is inserted as text', asy
   applyTheme(document, 'body { color: red; }');
   assert.equal(document.querySelectorAll('#custom-theme').length, 1);
 });
+
+test('themes retain supported settings without applying document or editor overrides', t => {
+  const { document } = fixture(t).window;
+  const warning = applyTheme(document, `
+    :root { --tg-text: pink; --tg-font-document: Georgia, serif; display: none;
+      --tg-unknown: red; --tg-background: url(bad); --tg-hover: var(--other); }
+    #preview td, .cm-lp-table th { text-align: left !important; }
+    strong, em, del, h1, li, .cm-content { display: none !important; }
+    body :root { --tg-text: blue; }
+    @import "custom.css";
+  `);
+  assert.match(warning, /ignored/);
+  assert.equal(document.getElementById('custom-theme').textContent,
+    ':root { --tg-text: pink; --tg-font-document: Georgia, serif; }');
+});
+
+test('System preserves the dark mode condition while filtering local dark.css', t => {
+  const { document } = fixture(t).window;
+  const dark = readFileSync(new URL('../themes/dark.css', import.meta.url), 'utf8');
+  assert.match(applyTheme(document, `@media (prefers-color-scheme: dark) {
+    ${dark}
+    td { text-align: left; }
+  }`), /ignored/);
+  const sheet = document.getElementById('custom-theme').sheet;
+  assert.equal(sheet.cssRules.length, 1);
+  const media = sheet.cssRules[0];
+  assert.equal(media.conditionText, '(prefers-color-scheme: dark)');
+  assert.equal(media.cssRules.length, 1);
+  assert.equal(media.cssRules[0].style.getPropertyValue('color-scheme'), 'dark');
+});

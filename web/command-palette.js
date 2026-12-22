@@ -3,12 +3,12 @@ import { appDialogOpen } from './menus.js';
 
 // Resolve with an action ID only after the dialog has released focus.
 // The caller owns dispatch and any subsequent dialogs.
-export function askCommand(document) {
+export function askCommand(document, contextual = []) {
   if (appDialogOpen(document)) return Promise.resolve(null);
   const $ = id => document.getElementById(id);
   const dialog = $('dhd-dialog'), input = $('dhd-input'), list = $('dhd-results');
   const previous = document.activeElement;
-  const commands = listCommands(document);
+  const commands = listCommands(document).concat(contextual);
   const mac = /Mac/.test(document.defaultView.navigator.platform);
   const controller = new document.defaultView.AbortController();
   const { signal } = controller;

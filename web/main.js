@@ -1,3 +1,4 @@
+import { setupTableMenu, tableCommands } from './table-menu.js';
 import { setupThemes } from './themes.js';
 import { appDialogOpen, setupMenus } from './menus.js';
 import { askCommand } from './command-palette.js';
@@ -95,6 +96,7 @@ const view = new EditorView({
   parent: $('editor'),
   state: EditorState.create({ doc: initial, extensions: extensions() }),
 });
+setupTableMenu(view);
 tabs.add({ path: null, file: documents.create(), savedDoc: view.state.doc, savedFormat: view.state.field(documentFormat) });
 // Start ready to type. Platform spell checkers also begin checking an editable
 // region only once it has focus.
@@ -440,11 +442,18 @@ async function quickNoteSearch() {
   if (fileTree.root?.path !== workspace) throw new Error('The workspace changed. Reopen Quick Note Search.');
   await openFile(entry.path);
 }
-$('command-palette').onclick = () => run(() => askCommand(document), id => {
-  if (appDialogOpen(document)) return;
-  const button = $('menubar').querySelector(`button#${id}`);
-  if (button && !button.disabled) button.click();
-});
+$('command-palette').onclick = () => {
+  const actions = tableCommands(view).map(action => ({
+    ...action, label: `Table column ${action.column + 1} · ${action.label}`,
+  }));
+  return run(() => askCommand(document, actions), id => {
+    if (appDialogOpen(document)) return;
+    const action = actions.find(item => item.id === id);
+    if (action) { action.execute(); view.focus(); return; }
+    const button = $('menubar').querySelector(`button#${id}`);
+    if (button && !button.disabled) button.click();
+  });
+};
 $('quick-search').onclick = () => run(quickNoteSearch);
 async function searchFolder() {
   if (!isTauri()) { $('status').textContent = 'Run the desktop app to search workspace contents.'; return; }

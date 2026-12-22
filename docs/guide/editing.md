@@ -13,6 +13,18 @@ the text, and Vim bindings work in both.
   source.
 - **Source** shows plain Markdown beside a rendered preview.
 
+Right-click a rendered cell in Live or a table cell in the Markdown editor.
+You can also place the cursor in a cell, open DHD (Ctrl/Cmd+P) and search for
+**table** to see the available commands.
+
+- Align the column left, center or right. **Default alignment** removes the
+  colons from its separator.
+- Insert an empty row above or below a body row. **Insert row below** on the
+  header or separator adds the first body row.
+- Insert an empty column to the left or right.
+- Delete the current body row or column, including its contents. The header
+  and last column are protected. Undo restores the entire edit in one step.
+
 ![Source mode with the comrak preview](../screenshots/source.png)
 
 The toolbar (Live mode) sets headings, toggles bold, italic, strikethrough, inline
@@ -186,9 +198,11 @@ Use **Default** to return to the built-in light appearance.
 
 Theme files must be UTF-8, regular `.css` files, at most 1 MiB (no symlinks).
 
-Themes are ordinary CSS appended after the app stylesheet. You can override any
-selector, but the `--tg-*` custom properties are the easiest way to cover the app,
-live editor, source editor, and preview consistently. For example:
+Themes set colors and font families in `:root`. Markdown controls table alignment,
+emphasis and document structure in Live and Preview. To adapt an older theme,
+move its palette and fonts into the variables shown in the starter files.
+Textgate ignores unsupported rules and reports them in the status bar. It leaves
+your theme file unchanged.
 
 ```css
 :root {
@@ -199,13 +213,11 @@ live editor, source editor, and preview consistently. For example:
 ```
 
 Copy `dark.css` for a complete dark palette, including `color-scheme: dark` for
-native form controls. The starter files list all color/font properties. Syntax
-colors use `--tg-syntax-keyword`, `--tg-syntax-string`, and `--tg-syntax-number`;
-source token classes such as `.tok-heading` can also be styled directly.
+native form controls. The starter files list all color/font properties. Use named colors,
+hex, numeric RGB(A) or HSL(A), and literal font family lists. Selectors other
+than `:root`, imports, nested rules, `var()` and `!important` are unsupported.
+Check contrast when changing text and background colors.
 
-Choose **Default** or press **Ctrl/Cmd+Alt+0** to reset, even if custom CSS hides
-the controls. Unreadable/missing saved themes fall back to Default with a status
-message. Invalid CSS declarations are ignored by the webview. Themes should be
-self-contained: relative config-directory assets/imports are not resolved and the
-app's existing content security policy still restricts external resources.
+Choose **Default** or press **Ctrl/Cmd+Alt+0** to reset. Unreadable or missing
+saved themes fall back to Default with a status message.
 Browser-only `npm run dev` uses Default; config-file themes require the desktop app.
