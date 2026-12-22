@@ -161,8 +161,9 @@ code blocks, URLs, raw HTML and YAML front matter are not checked.
 
 ## CSS themes
 
-Open **View → Themes…** and use the **Theme** picker. Textgate creates editable `light.css`
-and `dark.css` files on first use, preserving existing files. **Default** always
+Open **View → Themes…** and use the **Theme** picker. Textgate creates editable
+[theme starters](../../themes/README.md) on first use, preserving existing files.
+Choose **Abydos** (`light.css`) for light or **Naquda** (`dark.css`) for dark. **Default** always
 restores the built-in light appearance, even if you have edited `light.css`.
 **System (light or dark)** follows your operating system: the built-in light
 appearance, switching to your `dark.css` whenever the system is in dark mode.
@@ -178,6 +179,11 @@ The Themes dialog shows the exact directory used by your installation. Copy a st
 theme to `my-theme.css`, edit it, then press **Reload** to refresh the picker and
 apply changes. Reload is manual; no restart is needed. The selected filename is
 saved in `textgate/theme.txt` beside the themes directory and restored at startup.
+For a dark example, save the [Tokyo Night starter](../../examples/themes/tokyo-night.css)
+as `tokyo-night.css` in that directory. Choose **Reload**, then select it.
+To experiment, copy it under a new name and edit the grouped color variables.
+Use **Default** to return to the built-in light appearance.
+
 Theme files must be UTF-8, regular `.css` files, at most 1 MiB (no symlinks).
 
 Themes are ordinary CSS appended after the app stylesheet. You can override any

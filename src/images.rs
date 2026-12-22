@@ -9,6 +9,7 @@ use serde::Serialize;
 use std::{fs::File, io::Read};
 use tauri::Manager;
 
+pub(crate) const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 const LIMIT: u64 = 8 * 1024 * 1024;
 #[derive(Debug, Serialize)]
 pub struct Image {
@@ -35,13 +36,7 @@ fn load(
     document: Option<DocumentId>,
     reference: &str,
 ) -> Result<Image, String> {
-    let path = resolve_scoped_file(
-        documents,
-        document,
-        reference,
-        false,
-        &["png", "jpg", "jpeg", "gif", "webp"],
-    )?;
+    let path = resolve_scoped_file(documents, document, reference, false, EXTENSIONS)?;
     let file = File::open(path).map_err(|error| error.to_string())?;
     let metadata = file.metadata().map_err(|error| error.to_string())?;
     if !metadata.is_file() {

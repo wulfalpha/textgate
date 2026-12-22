@@ -49,6 +49,7 @@ Vite; no UI framework is required.
 ## Documentation
 
 - [Editing and saving](docs/guide/editing.md): Live and Source modes, saving, large documents, spell checking and themes.
+- [Theme starters](themes/README.md) for customizing Abydos, Naquda or Tokyo Night.
 - [Notes, tabs and folders](docs/guide/workspace.md): tabs, the file browser, quick note search, folder search and link health.
 - [Opening files](docs/guide/opening-files.md): command-line and file-manager opening.
 - [Keyboard shortcuts](docs/guide/keyboard-shortcuts.md).

@@ -11,9 +11,12 @@ test('health results are safe text, disable stale actions and distinguish incomp
   const ui = { document, container: document.querySelector('nav'), status: document.querySelector('#status'), warning: document.querySelector('#warning'), open: (entry) => { opened = entry; } };
   const result = { entries: [entry], scanned: 1, warnings: [] };
   renderLinkHealth(ui, { result }); assert.equal(ui.container.querySelector('img'), null);
+  assert.equal(ui.status.textContent, '1 issue · 1 note checked');
   ui.container.querySelector('button').click(); assert.equal(opened, entry);
   renderLinkHealth(ui, { busy: true }); assert.ok(ui.container.querySelector('button').disabled);
   renderLinkHealth(ui, { result }); assert.equal(ui.container.querySelector('button').disabled, false);
+  renderLinkHealth(ui, { result: { entries: [], scanned: 1, warnings: [] } });
+  assert.equal(ui.status.textContent, 'No note-link issues found · 1 note checked');
   renderLinkHealth(ui, { result: { entries: [], scanned: 1, warnings: ['Unreadable source'] } });
   assert.match(ui.status.textContent, /incomplete/); assert.match(ui.warning.textContent, /Unreadable/);
   renderLinkHealth(ui, { error: 'Workspace changed' }); assert.equal(ui.container.children.length, 0);
@@ -31,4 +34,39 @@ test('changed source context and closed handles cannot navigate to a stale link'
   let opened;
   await openHealthIssue({ ...entry, document: null, line: 0 }, { ...actions, open: async (path) => { opened = path; } });
   assert.equal(opened, entry.path, 'duplicate IDs open the file without following a link');
+});
+
+test('image checks are local preferences and stale scans cannot repaint disabled images', async (t) => {
+  const { createWorkspacePanels } = await import('./workspace-panels.js');
+  const dom = new JSDOM(`<main><input type="checkbox" id="check-local-images"><nav id="link-health"></nav>
+    <p id="link-health-status"></p><p id="link-health-warning"></p></main>`, { url: 'https://example.org' });
+  const { document, localStorage: storage } = dom.window;
+  const checkbox = document.querySelector('input'), panel = document.querySelector('nav');
+  const image = { ...entry, kind: 'missing_image', message: 'Missing image: lost.png' };
+  const result = { entries: [image, entry], scanned: 1, warnings: [] };
+  let release;
+  const started = Promise.withResolvers();
+  const { linkHealth } = createWorkspacePanels({ document, storage, window: dom.window,
+    sidebarView: () => 'link-health', tabs: { list: [] }, fileTree: { root: { path: '/notes' } },
+    isTauri: () => true, invoke: (command, args) => {
+      started.resolve({ command, args });
+      return new Promise((resolve) => { release = resolve; });
+    } });
+  t.after(() => { linkHealth.dispose(); dom.window.close(); });
+  assert.equal(checkbox.checked, false);
+  checkbox.click();
+  assert.equal(storage.getItem('textgate.health.checkImages'), 'true');
+  linkHealth.refresh();
+  const { command, args } = await started.promise;
+  assert.equal(command, 'workspace_link_health');
+  assert.equal(args.checkImages, true);
+  renderLinkHealth({ document, container: panel, status: document.querySelector('p'),
+    warning: document.querySelector('#link-health-warning'), checkImages: true }, { result });
+  assert.deepEqual([...panel.querySelectorAll('h3')].map((h) => h.textContent), ['Note links', 'Local images']);
+  checkbox.click();
+  assert.equal(panel.children.length, 0);
+  release(result);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(panel.children.length, 0);
+  assert.equal(storage.getItem('textgate.health.checkImages'), 'false');
 });

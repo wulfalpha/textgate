@@ -126,10 +126,16 @@ report: it never creates missing notes, changes IDs or repairs links. Named open
 buffers take precedence over disk contents, including deleted-but-open sources.
 
 The report uses the same Markdown/wiki-link parsing and path resolution as
-navigation and backlinks. Code, front matter, images, web links, unsupported
+navigation and backlinks. Code, front matter, web links, unsupported
 file types and heading-only links are outside this report; heading fragments
 inside a target note are not checked. A link to a missing note remains missing
 even if that target has an unsaved, deleted-but-open tab.
+
+Enable **Check local images** to list broken Markdown images separately.
+This option starts off and is remembered on this device. It checks whether
+relative PNG, JPEG, GIF and WebP paths resolve to accessible files, including
+reference-style images. It does not decode files or contact remote servers.
+Select a result to jump to the image markup. The same scan limits apply.
 
 Refresh, focus and periodic checks reconcile disk changes while the panel is
 visible. Changed buffers and folders invalidate stale results, and opening a

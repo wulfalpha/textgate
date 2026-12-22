@@ -60,6 +60,7 @@ fn query(
     root: &Root,
     buffers: Vec<OpenBuffer>,
     limit: usize,
+    check_images: bool,
 ) -> Result<Results, String> {
     check_root(documents, root)?;
     let inventory = backlinks::inventory(root, limit);
@@ -101,7 +102,7 @@ fn query(
         if result.entries.len() >= RESULT_LIMIT {
             return false;
         }
-        let parsed = backlinks::parse(source.text);
+        let parsed = backlinks::parse_links(source.text, check_images);
         if parsed.truncated {
             warn(
                 &mut result,
@@ -132,25 +133,36 @@ fn query(
                     None => Some(("missing", format!("Missing note ID: {}", link.path))),
                 }
             } else {
-                // Unsupported destinations (web links, images, other file types)
-                // are outside this note-link report, just as in navigation.
+                let extensions = if link.image {
+                    crate::images::EXTENSIONS
+                } else {
+                    &EXTENSIONS
+                };
                 let Ok(candidates) = note_links::candidates(
                     Some(root),
                     Some(&source.path),
                     &link.path,
                     link.wiki,
-                    &EXTENSIONS,
+                    extensions,
                 ) else {
                     continue;
                 };
                 match note_links::resolve_candidates(documents, Some(root), candidates) {
                     Ok(_) => None,
+                    Err(LookupError::Missing) if link.image => {
+                        Some(("missing_image", format!("Missing image: {}", link.path)))
+                    }
                     Err(LookupError::Missing) => {
                         Some(("missing", format!("Missing note: {}", link.path)))
                     }
-                    Err(LookupError::Blocked) => {
-                        Some(("blocked", format!("Outside granted folders: {}", link.path)))
-                    }
+                    Err(LookupError::Blocked) => Some((
+                        if link.image {
+                            "blocked_image"
+                        } else {
+                            "blocked"
+                        },
+                        format!("Outside granted folders: {}", link.path),
+                    )),
                     Err(LookupError::Unavailable(error)) => {
                         warn(
                             &mut result,
@@ -159,7 +171,14 @@ fn query(
                                 workspace::relative_label(root, &source.path)
                             ),
                         );
-                        Some(("unavailable", format!("Could not check: {}", link.path)))
+                        Some((
+                            if link.image {
+                                "unavailable_image"
+                            } else {
+                                "unavailable"
+                            },
+                            format!("Could not check: {}", link.path),
+                        ))
                     }
                 }
             };
@@ -203,6 +222,7 @@ pub async fn workspace_link_health(
     app: tauri::AppHandle,
     workspace: PathBuf,
     buffers: Vec<OpenBuffer>,
+    check_images: Option<bool>,
 ) -> Result<Results, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let documents = app.state::<Documents>();
@@ -212,7 +232,13 @@ pub async fn workspace_link_health(
         if root.link_base() != workspace {
             return Err("The workspace changed. Refresh Link Health.".into());
         }
-        query(&documents, &root, buffers, 100_000)
+        query(
+            &documents,
+            &root,
+            buffers,
+            100_000,
+            check_images.unwrap_or(false),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -229,7 +255,41 @@ mod tests {
         (dir, docs, root)
     }
     fn run(docs: &Documents, root: &Root) -> Results {
-        query(docs, root, vec![], 1000).unwrap()
+        query(docs, root, vec![], 1000, false).unwrap()
+    }
+    #[test]
+    fn optional_image_checks_use_open_text_and_report_each_missing_reference() {
+        let (dir, docs, root) = setup();
+        let path = dir.path().join("note.md");
+        fs::write(&path, "![disk](old.png)").unwrap();
+        assert!(run(&docs, &root).entries.is_empty());
+        let id = docs
+            .restore_recovery(Some((path, None)), "", false)
+            .unwrap()
+            .0;
+        fs::write(dir.path().join("a b.png"), []).unwrap();
+        let contents = concat!(
+            "![ok](a%20b.png?x=1) ![remote](https://example.org/x.png) `![code](x.png)`\n",
+            "😀 ![alt][pic]\n![](lost.png)\n\n[pic]: lost.png",
+        );
+        let scan = || {
+            let buffer = OpenBuffer {
+                document: id,
+                contents: contents.into(),
+            };
+            query(&docs, &root, vec![buffer], 100, true).unwrap()
+        };
+        let result = scan();
+        assert_eq!(result.entries.len(), 2, "{:?}", result.entries);
+        assert!(
+            result
+                .entries
+                .iter()
+                .all(|e| e.kind == "missing_image" && e.document == Some(id))
+        );
+        assert_eq!((result.entries[0].line, result.entries[0].column), (2, 4));
+        fs::write(dir.path().join("lost.png"), []).unwrap();
+        assert!(scan().entries.is_empty());
     }
     #[test]
     fn missing_links_are_read_only_and_code_front_matter_images_and_web_links_are_ignored() {
@@ -311,7 +371,8 @@ mod tests {
                     document: id,
                     contents: "removed link".into()
                 }],
-                100
+                100,
+                false,
             )
             .unwrap()
             .entries
@@ -326,6 +387,7 @@ mod tests {
                 contents: "[[DraftMissing]]".into(),
             }],
             100,
+            false,
         )
         .unwrap();
         assert_eq!(result.entries.len(), 1);
@@ -340,7 +402,8 @@ mod tests {
                     document: id,
                     contents: "[[x]]".into()
                 }],
-                100
+                100,
+                false,
             )
             .is_err()
         );
@@ -351,7 +414,7 @@ mod tests {
         fs::write(dir.path().join("source.md"), "[[202611071530]]").unwrap();
         fs::write(dir.path().join("202611071530 Target.md"), "").unwrap();
         fs::write(dir.path().join("bad.md"), [0xff]).unwrap();
-        let result = query(&docs, &root, vec![], 1).unwrap();
+        let result = query(&docs, &root, vec![], 1, false).unwrap();
         assert!(
             result
                 .entries
@@ -370,7 +433,7 @@ mod tests {
         assert_eq!(result.entries.len(), 500);
         assert!(result.warnings.iter().any(|w| w.contains("500 issues")));
         docs.set_root(None);
-        assert!(query(&docs, &root, vec![], 100).is_err());
+        assert!(query(&docs, &root, vec![], 100, false).is_err());
     }
     #[test]
     fn long_unicode_source_lines_keep_context_at_the_link() {
@@ -385,6 +448,18 @@ mod tests {
         assert_eq!(result.entries[0].column, 602);
         assert_eq!(result.entries[0].context_column, 601);
         assert_eq!(result.entries[0].context, "[[Missing]]");
+    }
+    #[cfg(unix)]
+    #[test]
+    fn image_symlinks_outside_the_workspace_are_blocked() {
+        let (dir, docs, root) = setup();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("other.png");
+        fs::write(&target, []).unwrap();
+        std::os::unix::fs::symlink(target, dir.path().join("alias.png")).unwrap();
+        fs::write(dir.path().join("note.md"), "![](alias.png)").unwrap();
+        let result = query(&docs, &root, vec![], 100, true).unwrap();
+        assert_eq!(result.entries[0].kind, "blocked_image");
     }
     #[cfg(unix)]
     #[test]

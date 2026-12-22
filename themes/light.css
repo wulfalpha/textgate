@@ -1,4 +1,4 @@
-/* Textgate CSS theme. Copy this file to make your own theme. */
+/* Abydos, Textgate’s light starter. Copy this file to customize it. */
 :root {
   color-scheme: light;
   --tg-background: #fafbf8;
@@ -12,7 +12,7 @@
   --tg-accent: #356441;
   --tg-on-accent: #ffffff;
   --tg-focus: #487952;
-  --tg-warning: #b77632;
+  --tg-warning: #915720;
   --tg-error: #9b422e;
   --tg-code-background: #eef2ea;
   --tg-gutter: #636d5d;
