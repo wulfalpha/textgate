@@ -440,14 +440,11 @@ async function quickNoteSearch() {
   if (fileTree.root?.path !== workspace) throw new Error('The workspace changed. Reopen Quick Note Search.');
   await openFile(entry.path);
 }
-$('command-palette').onclick = async () => {
-  let id;
-  // Release the action runner before invoking commands that use it themselves.
-  await run(async () => { id = await askCommand(document); });
-  if (!id || appDialogOpen(document)) return;
+$('command-palette').onclick = () => run(() => askCommand(document), id => {
+  if (appDialogOpen(document)) return;
   const button = $('menubar').querySelector(`button#${id}`);
   if (button && !button.disabled) button.click();
-};
+});
 $('quick-search').onclick = () => run(quickNoteSearch);
 async function searchFolder() {
   if (!isTauri()) { $('status').textContent = 'Run the desktop app to search workspace contents.'; return; }
