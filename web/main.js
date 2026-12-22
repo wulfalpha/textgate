@@ -1,5 +1,6 @@
 import { setupThemes } from './themes.js';
-import { setupMenus } from './menus.js';
+import { appDialogOpen, setupMenus } from './menus.js';
+import { askCommand } from './command-palette.js';
 import { createAppKeys } from './app-keys.js';
 import { askQuickSearch } from './quick-search.js';
 import { captureSearch, openSearchMatch } from './full-text-search.js';
@@ -439,6 +440,14 @@ async function quickNoteSearch() {
   if (fileTree.root?.path !== workspace) throw new Error('The workspace changed. Reopen Quick Note Search.');
   await openFile(entry.path);
 }
+$('command-palette').onclick = async () => {
+  let id;
+  // Release the action runner before invoking commands that use it themselves.
+  await run(async () => { id = await askCommand(document); });
+  if (!id || appDialogOpen(document)) return;
+  const button = $('menubar').querySelector(`button#${id}`);
+  if (button && !button.disabled) button.click();
+};
 $('quick-search').onclick = () => run(quickNoteSearch);
 async function searchFolder() {
   if (!isTauri()) { $('status').textContent = 'Run the desktop app to search workspace contents.'; return; }
@@ -565,8 +574,8 @@ function updateEditorStatus() {
   const vimLabel = cm?.state.overwrite ? 'REPLACE' : state?.insertMode ? 'INSERT' : state?.visualMode ? 'VISUAL' : 'NORMAL';
   $('editor-status').textContent = !vimEnabled ? label : `${label} · Vim ${vimLabel}`;
 }
-// Vim mode changes may not modify the document, so update after key handling too.
-view.dom.addEventListener('keydown', () => queueMicrotask(updateEditorStatus));
+// Capture before Vim can stop propagation, then read the resulting mode.
+view.dom.addEventListener('keydown', () => queueMicrotask(updateEditorStatus), true);
 $('quit').onclick = () => run(async () => {
   if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
   await finishQuit();

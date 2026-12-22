@@ -21,9 +21,23 @@ spell checking, and themes.
 | Check or uncheck tasks on the selected lines | Ctrl/Cmd+Shift+X |
 | Move between tabs, sidebar, editor and preview | F6 / Shift+F6 |
 | Rename / move to trash (file browser) | F2 / Delete (Cmd+Backspace on macOS) |
-| Quick note search | Ctrl/Cmd+P |
+| Command Palette (DHD) | Ctrl/Cmd+P |
+| Quick note search | Ctrl/Cmd+Shift+P |
 | Search folder contents | Ctrl/Cmd+Shift+F |
 | File browser menu | Menu key or Shift+F10 |
+
+## Command Palette (DHD)
+
+Press **Ctrl/Cmd+P** or choose **View → Command Palette (DHD)…**.
+Type a command name or a related word. For example, type `colors` and press
+**Enter** to open Themes. Use **↑** and **↓** to move between available
+commands, click a result to run it, or press **Esc** to cancel.
+
+A checkmark shows an active setting. Disabled commands stay visible with
+a reason. To find a note instead, use **Ctrl/Cmd+Shift+P** for
+[Quick Note Search](workspace.md#quick-note-search).
+
+## Vim bindings
 
 Choose **View → Vim bindings** to enable Vim editing in either mode. The status
 bar shows the current Vim mode. Vim is off by default; turning it on or off is

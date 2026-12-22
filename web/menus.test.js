@@ -25,6 +25,10 @@ test('native menus dispatch shared actions and synchronize checks and modal stat
   const menus = await setupMenus({ document, desktop: true, native, onError: (error) => errors.push(error) });
   assert.ok(installed);
   assert.ok(document.getElementById('menubar').hidden);
+  const accelerators = [...created.values()].map(item => item.accelerator).filter(Boolean);
+  assert.equal(new Set(accelerators).size, accelerators.length, 'native shortcuts must be unique');
+  assert.equal(created.get('command-palette').accelerator, 'CmdOrCtrl+P');
+  assert.equal(created.get('quick-search').accelerator, 'CmdOrCtrl+Shift+P');
   assert.equal(created.get('save-as').accelerator, 'CmdOrCtrl+Shift+S');
   assert.equal(created.get('search-folder').accelerator, 'CmdOrCtrl+Shift+F');
   assert.equal(created.get('normalize-endings').text, 'Normalize line endings…');

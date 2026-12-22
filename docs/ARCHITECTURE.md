@@ -43,7 +43,7 @@ small files; larger modules keep them in `tests.rs` (`src/x.rs` →
 | Rename with link updates | `rename_links/` | `note-rename.js` (flow), `rename-links.js`, `rename-worker.js`, `rename-dialog.js`; `name-dialog.js` asks for names |
 | Spell checking | `spelling.rs` (WebKitGTK) | `spellcheck.js` |
 | Themes | `themes.rs` | `themes.js`; starter CSS in `/themes`, optional examples in `/examples/themes` |
-| Menus, shortcuts | — | `menus.js` |
+| Menus, shortcuts | — | `menus.js`; DHD command list and matching in `commands.js`, dialog in `command-palette.js` |
 | Vim | — | `vim-commands.js`, `vim-cursor.js`, `vim-preference.js` |
 | Zoom | — | `zoom.js` |
 
