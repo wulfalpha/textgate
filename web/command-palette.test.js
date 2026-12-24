@@ -111,3 +111,12 @@ test('native cancellation returns to the closed menu summary', async t => {
   assert.equal(await result, null);
   assert.equal(document.activeElement, group.querySelector('summary'));
 });
+
+test('DHD searches contextual commands and returns the selected action ID', async t => {
+  const { document, type, key, active } = fixture(t);
+  const result = askCommand(document, [{ id: 'table-align-left', label: 'Table column 2 · Align left', checked: false }]);
+  type('align left');
+  assert.match(active().textContent, /Table column 2/);
+  key('Enter');
+  assert.equal(await result, 'table-align-left');
+});

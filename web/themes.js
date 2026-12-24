@@ -3,8 +3,63 @@ const starterLabels = new Map([
   ['light.css', 'Abydos (light.css)'],
 ]);
 
-// Themes are appended as text, never interpreted as HTML. The desktop CSP still
-// applies to CSS resources; local config files do not become public asset URLs.
+const palette = new Set([
+  'background', 'surface', 'sidebar', 'text', 'muted', 'border', 'border-soft',
+  'hover', 'accent', 'on-accent', 'focus', 'warning', 'error', 'code-background',
+  'gutter', 'selection', 'active-line', 'backdrop', 'syntax-keyword', 'syntax-string',
+  'syntax-number',
+].map(name => '--tg-' + name));
+
+function validSetting(style, name, value) {
+  if (name === 'color-scheme') return ['light', 'dark'].includes(value);
+  // Only literal values can enter the generated stylesheet. Exclude escapes,
+  // comments, rule delimiters, resource references and deferred substitutions.
+  if (palette.has(name)) {
+    if (!/^(?:#[\da-f]+|[a-z]+|(?:rgb|hsl)a?\([\d.,% +\-\/]+\))$/i.test(value)) return false;
+    style.color = '';
+    style.color = value;
+    return Boolean(style.color);
+  }
+  if (!['--tg-font-ui', '--tg-font-mono', '--tg-font-document'].includes(name)) return false;
+  if (!/^[\p{L}\p{N} _,'".-]+$/u.test(value)) return false;
+  style.fontFamily = '';
+  style.fontFamily = value;
+  return Boolean(style.fontFamily);
+}
+
+// Theme files support a small subset of CSS. Rebuild rules from known settings
+// so even !important selectors cannot override document formatting.
+function themeSettings(document, source) {
+  const style = document.createElement('span').style;
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, ' ').trim();
+  const system = css.match(/^@media \(prefers-color-scheme: dark\) \{([\s\S]*)\}$/);
+  const settings = [];
+  let ignored = false;
+  const rules = (system?.[1] ?? css).trim();
+  const block = /([^{}]*)\{([^{}]*)\}\s*/y;
+  let position = 0;
+  while (position < rules.length) {
+    const match = block.exec(rules);
+    if (!match) { ignored = true; break; }
+    position = block.lastIndex;
+    const [, selector, body] = match;
+    if (selector.trim() !== ':root') { ignored = true; continue; }
+    for (const declaration of body.split(';')) {
+      if (!declaration.trim()) continue;
+      const split = declaration.indexOf(':');
+      const name = declaration.slice(0, split).trim();
+      const value = declaration.slice(split + 1).trim();
+      if (split > 0 && validSetting(style, name, value)) settings.push(name + ': ' + value + ';');
+      else ignored = true;
+    }
+  }
+  const root = settings.length ? ':root { ' + settings.join(' ') + ' }' : '';
+  return {
+    css: system && root ? '@media (prefers-color-scheme: dark) { ' + root + ' }' : root,
+    ignored,
+  };
+}
+
 export function applyTheme(document, css) {
   let sheet = document.getElementById('custom-theme');
   if (!sheet) {
@@ -12,7 +67,9 @@ export function applyTheme(document, css) {
     sheet.id = 'custom-theme';
     document.head.append(sheet);
   }
-  sheet.textContent = css;
+  const theme = themeSettings(document, css);
+  sheet.textContent = theme.css;
+  return theme.ignored ? 'Unsupported theme rules ignored. Use starter colors and fonts in :root.' : null;
 }
 
 export function setupThemes({ document, desktop, invoke }) {
@@ -38,9 +95,9 @@ export function setupThemes({ document, desktop, invoke }) {
       }));
       selected = state.selected;
       picker.value = selected;
-      applyTheme(document, state.css);
+      const themeWarning = applyTheme(document, state.css);
       $('theme-directory').textContent = state.directory;
-      if (state.warning || announce) $('status').textContent = state.warning ?? `Theme: ${picker.selectedOptions[0]?.textContent ?? 'Default'}`;
+      if (state.warning || themeWarning || announce) $('status').textContent = state.warning ?? themeWarning ?? `Theme: ${picker.selectedOptions[0]?.textContent ?? 'Default'}`;
     } catch (error) {
       picker.value = selected;
       $('status').textContent = `Theme error: ${error.message ?? error}`;

@@ -41,8 +41,17 @@ a reason. To find a note instead, use **Ctrl/Cmd+Shift+P** for
 
 Choose **View → Vim bindings** to enable Vim editing in either mode. The status
 bar shows the current Vim mode. Vim is off by default; turning it on or off is
-remembered across sessions. In Vim Normal mode, `/` opens Quick Note Search; in Insert mode it
-types a slash. Use **Edit → Find…** (Ctrl/Cmd+F) to search within the current note.
+remembered across sessions.
+
+In Normal mode, use `/` to search forward or `?` to search backward in the
+current note. Press Enter, then use `n` for the next match or `N` for the previous
+one. Insert mode types a literal slash. Quick Note Search uses **Ctrl/Cmd+Shift+P**.
+
+Vim bindings use Vim regex syntax by default. For example, `/cat[0-9]` finds
+`cat1`, and `:%s/cat\([0-9]\)/dog-\1/g` changes every such match in the note,
+keeping the digit. Omit `%` to change only the current line. Use `:set pcre`
+for JavaScript regex syntax and `:set nopcre` to switch back.
+
 The file commands use the same save checks as the menus: `:w` saves, `:sav` chooses a new file, `:wq` and `:x` save and close
 the tab, `:q` closes it (refusing with E37 if there are unsaved changes, as Vim
 does), and `:q!` closes without saving; closing the last tab closes the window.

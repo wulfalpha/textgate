@@ -17,10 +17,11 @@ Use this document to try Live and Source modes, Vim, and saving.
 - [ ] Testing
 
 
-| Table | Table | Table | Table |
-| ----- | ----- | ----- | ----- |
-| Data  | Data  | Data  | Data  |
-| Data  | Data  | Data  | Data  |
+| Default | Left | Center | Right |
+| ------- | :--- | :----: | ----: |
+| A       | **B** | *C* | 7 |
+| A \| B  | ~~old~~ | `code` | 1,024 |
+| Empty center | D | | 42 |
 
 ```
 Vim and Vigor
