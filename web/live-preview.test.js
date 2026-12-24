@@ -70,6 +70,17 @@ test('markup is hidden away from the cursor and the document is untouched', asyn
   view.destroy();
 });
 
+test('Ctrl and Cmd clicks leave the rendered table in place for link navigation', async () => {
+  const view = make(sample);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const table = view.dom.querySelector('.cm-lp-table');
+  for (const modifier of ['ctrlKey', 'metaKey']) {
+    table.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, [modifier]: true }));
+    assert.equal(view.dom.querySelector('.cm-lp-table'), table);
+  }
+  view.destroy();
+});
+
 test('markup is revealed where the cursor is', () => {
   const view = make(sample, sample.indexOf('bold'));
   assert.ok(shown(view).includes('**bold**'));

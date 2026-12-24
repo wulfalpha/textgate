@@ -119,3 +119,16 @@ test('front matter is detected only at the start', () => {
   // comrak only accepts --- as the closing fence, so ... is not front matter.
   assert.equal(frontMatterEnd('---\ntitle: x\n...\n# After'), 0);
 });
+
+test('a rendered table keeps web links and loads only the local rating image', async () => {
+  const render = createRenderer({ desktop: true, purifier, imageDocument: () => 42,
+    invoke: async (command, args) => {
+      if (command === 'render_markdown') return '<table><tr><td><a href="https://example.org/?a=1&amp;b=2">Case</a></td><td><img src="images/rating.png" alt="Rating"></td></tr></table>';
+      assert.equal(command, 'load_note_image');
+      assert.deepEqual(args, { document: 42, reference: 'images/rating.png' });
+      return { mime: 'image/png', data: 'iVBORw==' };
+    } });
+  const table = await render('| Item | Rating |\n| --- | --- |\n| [Case](https://example.org/?a=1&b=2) | ![Rating](images/rating.png) |');
+  assert.equal(table.querySelector('td a').getAttribute('href'), 'https://example.org/?a=1&b=2');
+  assert.equal(table.querySelector('td img').src, 'data:image/png;base64,iVBORw==');
+});

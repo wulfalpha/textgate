@@ -11,6 +11,10 @@ import { fileName } from './tabs.js';
 export function createLinkFollower({ document, view, tabs, stateOf, invoke, isTauri, fileTree, openFile, refresh, details }) {
   const byId = (id) => document.getElementById(id);
   async function follow({ href, wiki = false, position, occurrence = 0, expectedCount }) {
+    if (!wiki && /^https?:\/\//i.test(href) && isTauri()) {
+      await invoke('open_web_link', { href });
+      return;
+    }
     const destination = splitNoteLink(href);
     if (!destination) { byId('status').textContent = `Link: ${href}`; return; }
     if (destination.path) {

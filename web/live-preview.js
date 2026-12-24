@@ -56,7 +56,7 @@ class TableWidget extends WidgetType {
     table.textContent = this.source;
     this.render(this.source).then((fragment) => table.replaceChildren(fragment), () => {});
     table.addEventListener('mousedown', (event) => {
-      if (event.button !== 0 || event.ctrlKey) return;
+      if (event.button !== 0 || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       view.dispatch({ selection: { anchor: view.posAtDOM(table) } });
       view.focus();

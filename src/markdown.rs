@@ -55,6 +55,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn table_keeps_web_links_and_relative_image_paths() {
+        let html = render(
+            "| Item | Rating |\n| --- | --- |\n| [Case](https://example.org/?a=1&b=2) | ![Rating](images/rating.png) |",
+        );
+        assert!(html.contains("<table>"), "{html}");
+        assert!(
+            html.contains(r#"href="https://example.org/?a=1&amp;b=2""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"src="images/rating.png""#), "{html}");
+    }
+
+    #[test]
     fn image_destinations_with_spaces_render_with_standard_markdown_syntax() {
         for source in [
             "![Screenshot](<images/My screenshot.png>)",

@@ -32,8 +32,10 @@ export const markedWikiLinks = {
 
 export function noteLinkAt(state, position = state.selection.main.head) {
   if (position < frontMatterEnd(state.doc.sliceString(0, Math.min(state.doc.length, 65536)))) return null;
+  // A click can arrive before background parsing has reached a long table row.
+  const tree = ensureSyntaxTree(state, state.doc.lineAt(position).to, 50) ?? syntaxTree(state);
   for (const side of [1, -1]) {
-    for (let node = syntaxTree(state).resolveInner(position, side); node; node = node.parent) {
+    for (let node = tree.resolveInner(position, side); node; node = node.parent) {
       if (node.name === 'WikiLink') {
         const target = node.getChild('WikiLinkTarget');
         return { href: state.sliceDoc(target.from, target.to).trim(), wiki: true };
