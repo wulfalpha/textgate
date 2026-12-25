@@ -2,6 +2,7 @@
 
 mod backlinks;
 mod documents;
+mod external_links;
 mod full_text_search;
 mod images;
 mod launch;
@@ -80,6 +81,7 @@ fn main() {
             markdown::render_markdown,
             markdown::note_heading_line,
             note_links::resolve_note_link,
+            external_links::open_web_link,
             backlinks::workspace_backlinks,
             link_health::workspace_link_health,
             quick_search::search_workspace_notes,

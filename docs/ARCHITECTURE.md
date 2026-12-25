@@ -34,6 +34,7 @@ small files; larger modules keep them in `tests.rs` (`src/x.rs` →
 | Tabs | — | `tabs.js` (model only, no DOM), `tab-bar.js` (tab bar and switching keys) |
 | Local images | `images.rs` | `images.js` |
 | Zettelkasten notes and IDs | `notes.rs` | `note-ids.js` |
+| Open HTTP(S) links in the default browser | `external_links.rs` (validate and launch) | `link-follower.js` |
 | Note link navigation | `note_links.rs` | `note-links.js` (parsing), `link-follower.js` (follow, create missing) |
 | Create missing linked notes | `missing_notes.rs` | `missing-notes.js` |
 | Backlinks | `backlinks.rs` (shared inventory) | `backlinks.js`; panel wiring in `workspace-panels.js` |

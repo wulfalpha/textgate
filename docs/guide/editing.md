@@ -60,6 +60,12 @@ ID links require an open folder. Use an explicit note extension, such as
 `[[202611071530 Title.md]]`, or path, such as `[[./202611071530 Title]]`, to
 request filename lookup instead. Symlink aliases of one note count once.
 
+In the desktop app, Ctrl/Cmd+click a Markdown web link or press Ctrl/Cmd+Enter
+with the cursor on it to open it in your default browser. In Preview, click
+the link directly. This also works inside tables. Only HTTP and HTTPS URLs
+with a host and no embedded credentials can launch the browser. Rendering a
+note does not fetch web links or remote images.
+
 Textgate opens relative Markdown links such as
 `[Next](notes/next.md#heading)` and wiki links such as `[[Next note]]` or
 `[[notes/Next note|Label]]` in tabs. Click a link in Preview, or use
