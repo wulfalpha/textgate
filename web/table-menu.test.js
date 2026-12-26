@@ -175,3 +175,13 @@ test('DHD targets the last column at line end with or without outer pipes', t =>
     }
   }
 });
+
+test('Live menu exposes Markdown on the clicked row without changing the document', async t => {
+  const view = editor(t, true);
+  await Promise.resolve();
+  assert.equal(rightClick(view.dom.querySelector('td:last-child')), false);
+  Array.from(menu().children).find(button => button.textContent === 'Edit table as Markdown').click();
+  assert.equal(view.state.doc.lineAt(view.state.selection.main.head).number, 5);
+  assert.equal(view.dom.querySelector('.cm-lp-table'), null);
+  assert.equal(view.state.doc.toString(), source);
+});

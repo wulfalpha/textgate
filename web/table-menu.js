@@ -61,7 +61,7 @@ export function tableCommands(view, pos = view.state.selection.main.head, column
       changes: () => ({ from, to, insert }),
     };
   });
-  return commands.concat(tableEdits(doc, target)).map(command => ({
+  const actions = commands.concat(tableEdits(doc, target)).map(command => ({
     ...command,
     column: target.column,
     execute() {
@@ -69,6 +69,17 @@ export function tableCommands(view, pos = view.state.selection.main.head, column
       view.dispatch({ changes: command.changes(), annotations: isolateHistory.of('full'), userEvent: 'input' });
     },
   }));
+  if (view.dom.classList.contains('cm-live')) {
+    actions.push({
+      id: 'table-source', label: 'Edit table as Markdown', column: target.column, checked: null,
+      execute() {
+        if (view.state.doc !== doc) return;
+        view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+        view.focus();
+      },
+    });
+  }
+  return actions;
 }
 
 // HTML excludes the Markdown separator row. Resolve the clicked row even

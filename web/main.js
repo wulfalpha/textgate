@@ -1,3 +1,4 @@
+import { activeCellEditor, cellPosition } from './live-table.js';
 import { setupTableMenu, tableCommands } from './table-menu.js';
 import { setupThemes } from './themes.js';
 import { appDialogOpen, setupMenus } from './menus.js';
@@ -444,7 +445,7 @@ async function quickNoteSearch() {
   await openFile(entry.path);
 }
 $('command-palette').onclick = () => {
-  const actions = tableCommands(view).map(action => ({
+  const actions = tableCommands(view, cellPosition(document.activeElement)).map(action => ({
     ...action, label: `Table column ${action.column + 1} · ${action.label}`,
   }));
   return run(() => askCommand(document, actions), id => {
@@ -574,15 +575,18 @@ $('vim').onclick = () => {
   view.focus();
 };
 function updateEditorStatus() {
-  const cm = getCM(view);
+  const inner = activeCellEditor(document.activeElement);
+  const cm = getCM(inner ?? view);
   const state = cm?.state.vim;
-  const label = mode === 'live' ? 'Live' : 'Source';
+  const label = inner ? 'Live · Cell' : mode === 'live' ? 'Live' : 'Source';
   // The cursor no longer shrinks in Replace mode, so name that mode here.
   const vimLabel = cm?.state.overwrite ? 'REPLACE' : state?.insertMode ? 'INSERT' : state?.visualMode ? 'VISUAL' : 'NORMAL';
   $('editor-status').textContent = !vimEnabled ? label : `${label} · Vim ${vimLabel}`;
 }
 // Capture before Vim can stop propagation, then read the resulting mode.
-view.dom.addEventListener('keydown', () => queueMicrotask(updateEditorStatus), true);
+for (const event of ['keydown', 'keyup', 'focusin', 'focusout']) {
+  view.dom.addEventListener(event, () => queueMicrotask(updateEditorStatus), true);
+}
 $('quit').onclick = () => run(async () => {
   if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
   await finishQuit();
@@ -687,7 +691,7 @@ view.dom.addEventListener('click', (event) => {
     return;
   }
   if (!(event.metaKey || event.ctrlKey)) return;
-  const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+  const position = cellPosition(event.target) ?? view.posAtCoords({ x: event.clientX, y: event.clientY });
   const link = position === null ? null : noteLinkAt(view.state, position);
   if (link) { event.preventDefault(); void run(() => followNoteLink({ ...link, position })); }
 });
