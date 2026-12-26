@@ -1,3 +1,4 @@
+import { cellPosition } from './live-table.js';
 import { appDialogOpen } from './menus.js';
 import { noteLinkAt } from './note-links.js';
 
@@ -45,14 +46,16 @@ export function createAppKeys({ document, navigator, view, tabs, isTauri, run, n
     }
     const key = event.key.toLowerCase();
     if (key === 'enter' && !event.shiftKey && view.dom.contains(event.target)) {
-      const link = noteLinkAt(view.state);
+      const position = cellPosition(event.target) ?? view.state.selection.main.head;
+      const link = noteLinkAt(view.state, position);
       if (link) {
         // Handle before CodeMirror's default Mod+Enter (insert blank line).
         event.preventDefault();
         event.stopPropagation();
-        void run(() => follow({ ...link, position: view.state.selection.main.head }));
+        void run(() => follow({ ...link, position }));
         return;
       }
+      if (cellPosition(event.target) != null) event.preventDefault();
     }
     // Many layouts need Shift for +, which the Ctrl/Cmd+= menu shortcut misses.
     if (key === '+' && isTauri()) { event.preventDefault(); byId('zoom-in').click(); return; }

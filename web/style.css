@@ -199,6 +199,7 @@ main[data-mode="source"] #format-toolbar { display: none; }
 .cm-live .cm-lp-rule { display: inline-block; width: 100%; vertical-align: middle; border-top: 1px solid var(--tg-border); }
 .cm-lp-table { font-family: var(--tg-font-document); padding: 4px 6px; cursor: text; overflow-x: auto; white-space: pre-wrap; }
 .cm-lp-table table { white-space: normal; }
+:is(#preview, .cm-lp-table) :is(th, td) a { overflow-wrap: anywhere; }
 @media (max-width: 900px) { .cm-live .cm-content { padding: 24px 28px 80px; } }
 :is(#preview, .cm-lp-table) .markdown-alert { border-left: 3px solid var(--tg-accent); padding: 4px 16px; margin: 16px 0; }
 :is(#preview, .cm-lp-table) .markdown-alert-title { font-weight: 600; color: var(--tg-accent); margin: 4px 0; }
@@ -295,3 +296,26 @@ main.resizing { cursor: col-resize; user-select: none; }
 #dhd-results small { text-align: right; color: var(--tg-muted); }
 .dhd-footer { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--tg-border-soft); }
 #dhd-cancel { padding: .3rem .5rem; }
+
+.cm-lp-table :is(th, td):has(.cm-lp-cell) { outline: 2px solid var(--tg-focus); outline-offset: -2px; }
+.cm-lp-cell {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 40vh;
+  resize: none;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--tg-text);
+  font: 1em/1.5 var(--tg-font-mono);
+  overflow-wrap: anywhere;
+}
+.cm-lp-cell.cm-editor { height: auto; text-align: left; font-weight: normal; }
+.cm-lp-cell.cm-editor .cm-content { padding: 0; font: inherit; }
+.cm-lp-cell.cm-editor .cm-line { padding: 0; }
+.cm-lp-cell.cm-editor .cm-scroller { max-height: 40vh; }
+/* The outer Vim editor stays in Normal mode and hides descendant carets. */
+.cm-lp-cell > .cm-scroller:not(.cm-vimMode) .cm-line { caret-color: var(--tg-text) !important; }

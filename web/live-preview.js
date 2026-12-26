@@ -1,3 +1,4 @@
+import { TableWidget, tableSelections } from './live-table.js';
 import { syntaxTree } from '@codemirror/language';
 import { RangeSet, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, ViewPlugin, WidgetType, gutterLineClass } from '@codemirror/view';
@@ -5,8 +6,7 @@ import { frontMatterEnd } from './markdown.js';
 
 // Live preview styles Markdown in place and hides its markup away from the
 // selection. It only adds decorations: the Markdown text is the document, and it
-// is never rewritten. The one exception is clicking a task checkbox, which
-// toggles that single character.
+// is never rewritten. Task checkboxes and cell editors dispatch ordinary source edits.
 
 class BulletWidget extends WidgetType {
   eq() { return true; }
@@ -42,26 +42,6 @@ class CheckboxWidget extends WidgetType {
       view.dispatch({ changes: { from, to: from + 1, insert: this.checked ? ' ' : 'x' }, userEvent: 'input.toggle' });
     });
     return box;
-  }
-  ignoreEvent() { return true; }
-}
-
-// Tables are rendered by the same renderer as the preview pane, so they match it.
-class TableWidget extends WidgetType {
-  constructor(source, render) { super(); this.source = source; this.render = render; }
-  eq(other) { return other.source === this.source && other.render === this.render; }
-  toDOM(view) {
-    const table = document.createElement('div');
-    table.className = 'cm-lp-table';
-    table.textContent = this.source;
-    this.render(this.source).then((fragment) => table.replaceChildren(fragment), () => {});
-    table.addEventListener('mousedown', (event) => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey) return;
-      event.preventDefault();
-      view.dispatch({ selection: { anchor: view.posAtDOM(table) } });
-      view.focus();
-    });
-    return table;
   }
   ignoreEvent() { return true; }
 }
@@ -317,5 +297,5 @@ export function livePreview({ render } = {}) {
     }
     destroy() { this.destroyed = true; }
   }, { decorations: (value) => value.decorations });
-  return [field, plugin, EditorView.editorAttributes.of({ class: 'cm-live' })];
+  return [field, plugin, tableSelections, EditorView.editorAttributes.of({ class: 'cm-live' })];
 }

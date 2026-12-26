@@ -29,7 +29,7 @@ small files; larger modules keep them in `tests.rs` (`src/x.rs` →
 | Disk change detection | `watching.rs` | `disk-monitor.js` (polling), `disk-sync.js` (warning, reloads) |
 | Session recovery checkpoints | `recovery.rs` | `session-recovery.js` (checkpoint timing), `session.js` (capture, restore) |
 | Preview rendering | `markdown.rs` (comrak) | `markdown.js` (sanitize, outline), `markdown-structure.js` |
-| Live preview, editing | — | `live-preview.js`, `markdown-commands.js`, `line-endings.js`, `line-numbers.js`, `text-direction.js`, `source-language.js` (code fence highlighting) |
+| Live preview, editing | — | `live-preview.js`, `live-table.js` (cell editing), `markdown-commands.js`, `line-endings.js`, `line-numbers.js`, `text-direction.js`, `source-language.js` (code fence highlighting) |
 | Word count, outline (background) | — | `document-analysis.js`, `document-worker.js`, `document-details.js` |
 | Tabs | — | `tabs.js` (model only, no DOM), `tab-bar.js` (tab bar and switching keys) |
 | Local images | `images.rs` | `images.js` |
@@ -45,7 +45,7 @@ small files; larger modules keep them in `tests.rs` (`src/x.rs` →
 | Spell checking | `spelling.rs` (WebKitGTK) | `spellcheck.js` |
 | Themes | `themes.rs` | `themes.js`; starter CSS in `/themes`, optional examples in `/examples/themes` |
 | Menus, shortcuts | — | `menus.js`; DHD command list and matching in `commands.js`, dialog in `command-palette.js` |
-| Vim | — | `vim-commands.js`, `vim-cursor.js`, `vim-preference.js` |
+| Vim | — | `vim-commands.js`, `vim-cell.js` (Live table buffer and motions), `vim-cursor.js`, `vim-preference.js` |
 | Zoom | — | `zoom.js` |
 
 ## Large areas: read by section

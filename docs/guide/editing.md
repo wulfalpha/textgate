@@ -8,10 +8,50 @@ the text, and Vim bindings work in both.
 - **Live** (default) styles Markdown in place: headings, emphasis, links, quotes,
   lists, code, and rules render as formatted text, and their markup is hidden
   except on the lines you are editing. Task checkboxes are clickable (toggling
-  only the `x`). Tables render as tables; click one, or move the cursor into it,
-  to edit its Markdown. HTML, front matter, and link definitions are shown as
-  source.
+  only the `x`). Click a table cell to edit its Markdown while the other cells
+  stay rendered. HTML, front matter, and link definitions are shown as source.
 - **Source** shows plain Markdown beside a rendered preview.
+
+### Editing tables
+
+In Live mode, click a cell to show its Markdown without the surrounding pipes
+or padding. Changes go straight into the note. In the standard editor,
+**Enter** and **Escape** finish editing and keep your changes. Use Undo to
+reverse an edit.
+
+- **Tab** and **Shift+Tab** move forward and backward across rows.
+- At the start of a cell, **Left** and **Up** move to the previous cell or
+  the cell above. At the end, **Right** and **Down** move forward or down.
+- The cell field escapes literal pipes as `\|` and turns pasted line breaks
+  into spaces to keep the row intact.
+- To see the entire table source in Live mode, drag across cells, move the
+  main cursor into the table, or choose **Edit table as Markdown** from the
+  right-click menu or DHD. Move the cursor outside the table to render it again.
+  Clicking a missing cell added by the renderer also exposes the table source.
+
+#### Vim in Live tables
+
+The status bar shows **Live · Cell** while Vim is editing one cell. In that
+scope, `dw` deletes a word and `dd` clears the cell. Use `i` or `a` to insert
+text. Escape returns to Normal mode, then Escape again leaves the cell.
+In Normal mode, `h` and `l` cross cell boundaries, and `j` and `k` move between
+rows. The command `:w` saves the whole note.
+
+To delete a row with `dd`, choose **Edit table as Markdown** and place the
+Normal-mode cursor on the body row. In this scope, ordinary Vim commands
+operate on the document, including the header and separator lines.
+
+| Visual keys in a Live table | Selection |
+| --- | --- |
+| `vic` | Cell content |
+| `vac` | Cell content and padding, excluding the pipes |
+| `vit` | Body rows without the header and separator |
+| `vat` | Entire table, including the header and separator |
+
+Selecting padding or rows reveals the source. Outside tables these keys
+retain their usual Vim behavior.
+
+#### Table commands
 
 Right-click a rendered cell in Live or a table cell in the Markdown editor.
 You can also place the cursor in a cell, open DHD (Ctrl/Cmd+P) and search for

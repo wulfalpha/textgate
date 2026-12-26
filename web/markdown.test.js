@@ -17,7 +17,8 @@ const state = (doc) => {
   // headings reads only the available tree; fixture assertions need a complete
   // parse even when other tests/builds exhaust CodeMirror's startup time budget.
   assert.ok(ensureSyntaxTree(state, state.doc.length, 1000));
-  return state;
+  // Publish the completed parse to syntaxTree(state), as forceParsing does for a view.
+  return state.update({}).state;
 };
 
 test('browser fallback renders GFM tables and strikethrough', async () => {
@@ -46,6 +47,24 @@ test('Live and Preview honor GFM column alignment in headers and body cells', as
           ['left', 'left', 'center', 'right']);
       }
       assert.equal(container.querySelectorAll('tr').length, 2);
+    }
+  }
+});
+
+test('Live and Preview allow long table links to wrap without changing their destination', async t => {
+  const dom = new JSDOM('<style></style><div id="preview"></div><div class="cm-lp-table"></div>');
+  t.after(() => dom.window.close());
+  const { document, getComputedStyle } = dom.window;
+  document.querySelector('style').textContent = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  const render = createRenderer({ desktop: false, purifier });
+  const url = 'https://example.org/' + 'x'.repeat(340);
+  for (const container of document.querySelectorAll('#preview, .cm-lp-table')) {
+    container.replaceChildren(await render(`| <${url}> | Status |\n| --- | --- |\n| <${url}> | Ready |`));
+    for (const cell of ['th', 'td']) {
+      const link = container.querySelector(cell + ' a');
+      assert.equal(link.getAttribute('href'), url);
+      assert.equal(link.textContent, url);
+      assert.equal(getComputedStyle(link).overflowWrap, 'anywhere');
     }
   }
 });
