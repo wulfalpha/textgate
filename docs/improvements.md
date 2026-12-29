@@ -3,7 +3,7 @@
 This is a working backlog,
 not a release commitment. Package verification and publication status belong in
 the [release checklist](release-checklist.md) and
-[release notes](releases/0.2.1.md).
+[release notes](releases/0.2.6.md).
 
 ## Document contract
 
@@ -12,11 +12,6 @@ changes come from typing or explicit editing commands. Bulk link changes require
 a reviewed preview. Indexes and navigation views are derived, rebuildable data;
 private recovery checkpoints must not silently overwrite source files.
 See [contributor guidance](../CONTRIBUTING.md) for the preservation requirements.
-
-## Planned for 0.2.2
-
-See the [0.2.2 plan](plans/0.2.2.md) for the theme review, Tokyo Night
-example starter and optional local image checks in Link Health.
 
 ## Suggested next work
 
@@ -35,8 +30,7 @@ These remain candidates for a later release, not a promise:
   and per-image remote loading: see the [0.2.0 scope decisions](plans/0.2.0.md).
   Autosave needs explicit conflict, deletion and recovery behavior; remote images
   remain blocked by default.
-- Live table row/column commands, image paste/drop and editing, and external
-  web-link opening. Source edits must remain deliberate and localized.
+- Image paste/drop and editing. Source edits must remain deliberate and localized.
 - Windows spell checking remains a known issue. Continue package/runtime
   validation, including Intel Mac and DEB/RPM installation; track exact coverage
   in the release checklist rather than treating a successful build as a smoke test.
@@ -69,7 +63,11 @@ outside-change detection; crash recovery and restored tabs; file browsing and
 multi-file opening; viewport-limited Live rendering and background analysis;
 zoom, system theme, RTL support and relative line numbers; ID-named notes,
 confirmed missing-note creation, backlinks, reviewed rename link updates and
-filename/ID search. CI runs checks on Linux, macOS and Windows.
+filename/ID search; theme CSS allowlisting, Tokyo Night starter and Link Health
+image checks (0.2.2); the DHD command palette (0.2.3); table row/column/alignment
+editing and Vim search/replace (0.2.4); desktop web-link opening (0.2.5); and
+in-place Live table cell editing with Vim navigation and text objects (0.2.6).
+CI runs checks on Linux, macOS and Windows.
 
 The [historical review and follow-ups](reviews/2026-10-27.md) retain the
 original findings and user notes. Their proposed fixes, file locations and

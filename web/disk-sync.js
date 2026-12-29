@@ -52,7 +52,7 @@ export function createDiskSync({ document, view, tabs, stateOf, dirty, run, exte
       if (!tab) continue;
       tab.diskChange = change.changed || change.error ? change : null;
       if (change.changed && change.missing) tab.missing = true;
-      if (!change.changed && !change.error) tab.missing = false;
+      else if (!change.missing && !change.error) tab.missing = false;
       if (change.changed && !change.missing && !change.error && !dirty(tab)) {
         try {
           if (await reloadTabFromDisk(tab, { automatic: true })) byId('status').textContent = `Reloaded ${fileName(tab.path)} from disk`;

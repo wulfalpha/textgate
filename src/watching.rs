@@ -20,6 +20,8 @@ pub struct Watching(Mutex<State>);
 struct State {
     watcher: Option<RecommendedWatcher>,
     paths: HashMap<PathBuf, RecursiveMode>,
+    wanted: HashMap<PathBuf, RecursiveMode>,
+    warnings: Vec<String>,
     changed: Arc<AtomicBool>,
     checked: Option<Instant>,
 }
@@ -55,49 +57,56 @@ impl State {
                 }
             }
         }
-        let mut warnings = Vec::new();
-        if self.watcher.is_none() && !wanted.is_empty() {
-            let changed = self.changed.clone();
-            match RecommendedWatcher::new(
-                move |event: notify::Result<Event>| {
-                    // Reads made by our own comparison must not trigger more scans.
-                    if !matches!(
-                        event,
-                        Ok(Event {
-                            kind: EventKind::Access(_),
-                            ..
-                        })
-                    ) {
-                        changed.store(true, Ordering::Relaxed);
-                    }
-                },
-                Config::default().with_follow_symlinks(false),
-            ) {
-                Ok(watcher) => self.watcher = Some(watcher),
-                Err(error) => warnings.push(error.to_string()),
-            }
-        }
-        let changed_paths = wanted != self.paths;
-        if let Some(watcher) = &mut self.watcher {
-            self.paths.retain(|path, mode| {
-                if wanted.get(path) == Some(mode) {
-                    true
-                } else {
-                    let _ = watcher.unwatch(path);
-                    false
-                }
-            });
-            for (path, mode) in wanted {
-                if self.paths.get(&path) == Some(&mode) {
-                    continue;
-                }
-                match watcher.watch(&path, mode) {
-                    Ok(()) => {
-                        self.paths.insert(path, mode);
-                    }
+        let changed_paths = wanted != self.wanted;
+        // Reconcile OS watches only when the desired set changes or on a forced
+        // check (e.g. window focus). A persistently unwatchable path must not
+        // force full-file disk scans on every 1-second tick.
+        if changed_paths || force {
+            let mut warnings = Vec::new();
+            if self.watcher.is_none() && !wanted.is_empty() {
+                let changed = self.changed.clone();
+                match RecommendedWatcher::new(
+                    move |event: notify::Result<Event>| {
+                        // Reads made by our own comparison must not trigger more scans.
+                        if !matches!(
+                            event,
+                            Ok(Event {
+                                kind: EventKind::Access(_),
+                                ..
+                            })
+                        ) {
+                            changed.store(true, Ordering::Relaxed);
+                        }
+                    },
+                    Config::default().with_follow_symlinks(false),
+                ) {
+                    Ok(watcher) => self.watcher = Some(watcher),
                     Err(error) => warnings.push(error.to_string()),
                 }
             }
+            if let Some(watcher) = &mut self.watcher {
+                self.paths.retain(|path, mode| {
+                    if wanted.get(path) == Some(mode) {
+                        true
+                    } else {
+                        let _ = watcher.unwatch(path);
+                        false
+                    }
+                });
+                for (path, mode) in &wanted {
+                    if self.paths.get(path) == Some(mode) {
+                        continue;
+                    }
+                    match watcher.watch(path, *mode) {
+                        Ok(()) => {
+                            self.paths.insert(path.clone(), *mode);
+                        }
+                        Err(error) => warnings.push(error.to_string()),
+                    }
+                }
+            }
+            self.wanted = wanted;
+            self.warnings = warnings;
         }
         let notification = self.changed.swap(false, Ordering::Relaxed);
         let scan = force
@@ -112,8 +121,8 @@ impl State {
         } else {
             Vec::new()
         };
-        Changes { scan, documents: changes, warning: (!warnings.is_empty()).then(||
-            format!("Live file notifications unavailable for some locations; focus and periodic checks remain active. {}", warnings.join("; "))) }
+        Changes { scan, documents: changes, warning: (!self.warnings.is_empty()).then(||
+            format!("Live file notifications unavailable for some locations; focus and periodic checks remain active. {}", self.warnings.join("; "))) }
     }
 }
 
@@ -199,5 +208,26 @@ mod tests {
         assert!(state.poll(&documents, true, &[]).scan);
         state.checked = Some(Instant::now() - Duration::from_secs(31));
         assert!(state.poll(&documents, false, &[]).scan);
+    }
+
+    #[test]
+    fn unwatchable_parent_does_not_trigger_every_tick_scans() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone_dir = dir.path().join("removed");
+        let path = gone_dir.join("notes.md");
+        let documents = Documents::default();
+        documents
+            .restore_recovery(Some((path, Some(b"old".to_vec()))), "old", true)
+            .unwrap();
+        let mut state = State::default();
+        let first = state.poll(&documents, true, &[]);
+        assert!(first.scan);
+        assert!(first.warning.is_some());
+        let second = state.poll(&documents, false, &[]);
+        assert!(
+            !second.scan,
+            "failed watch must fall back to 30s checks, not scan every tick"
+        );
+        assert!(second.warning.is_some());
     }
 }

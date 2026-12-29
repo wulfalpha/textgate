@@ -6,6 +6,10 @@ import { ViewPlugin, WidgetType } from '@codemirror/view';
 
 // HTML omits the separator row. Empty cells don't have a TableCell node,
 // so use the parser's pipes, which exclude escaped literal pipes.
+export function cellRange(view, root, cell) {
+  return bounds(view, root, cell);
+}
+
 function bounds(view, root, cell) {
   const { state } = view;
   const first = state.doc.lineAt(view.posAtDOM(root));
@@ -80,6 +84,46 @@ export function activeCellEditor(target) {
   return fields.get(target?.closest?.('.cm-lp-cell'))?.inner;
 }
 
+export function isCellFocused(target) {
+  return Boolean(fields.get(target?.closest?.('.cm-lp-cell')));
+}
+
+const cellMarks = { bold: '**', italic: '*', strike: '~~', code: '`' };
+export function toggleCellInline(target, kind) {
+  const input = target?.closest?.('.cm-lp-cell');
+  const field = fields.get(input);
+  const mark = cellMarks[kind];
+  if (!field || !mark) return false;
+  const { inner } = field;
+  const text = inner ? inner.state.doc.toString() : input.value;
+  const from = inner ? inner.state.selection.main.from : input.selectionStart;
+  const to = inner ? inner.state.selection.main.to : input.selectionEnd;
+  const len = mark.length;
+  let editFrom = from, editTo = to, insert, selFrom, selTo;
+  if (from >= len && text.slice(from - len, from) === mark && text.slice(to, to + len) === mark) {
+    editFrom = from - len; editTo = to + len;
+    insert = text.slice(from, to);
+    selFrom = editFrom; selTo = editFrom + insert.length;
+  } else if (to - from >= len * 2 && text.slice(from, from + len) === mark && text.slice(to - len, to) === mark) {
+    insert = text.slice(from + len, to - len);
+    selFrom = from; selTo = from + insert.length;
+  } else {
+    insert = mark + text.slice(from, to) + mark;
+    selFrom = from + len; selTo = to + len;
+  }
+  if (inner) {
+    inner.dispatch({ changes: { from: editFrom, to: editTo, insert }, selection: { anchor: selFrom, head: selTo }, userEvent: 'input.format' });
+    inner.focus();
+  } else {
+    const next = text.slice(0, editFrom) + insert + text.slice(editTo);
+    input.value = next;
+    input.setSelectionRange(selFrom, selTo);
+    field.change(next);
+    input.focus();
+  }
+  return true;
+}
+
 // A pasted line break or an unescaped pipe would create another row or cell.
 function inline(value) {
   return value.replace(/[\r\n]+/g, ' ').replace(/(\\*)\|/g, (pipe, slashes) =>
@@ -130,7 +174,9 @@ function edit(view, root, cell, session, atEnd = false) {
   const preview = session.previews.get(cell) ?? { nodes: [...cell.childNodes] };
   session.previews.set(cell, preview);
   let dirty = false;
-  fields.set(input, { range, inner });
+  const undoStack = [];
+  const redoStack = [];
+  fields.set(input, { range, inner, change });
   session.inner = inner;
   function resize() {
     if (inner) { view.requestMeasure(); return; }
@@ -138,12 +184,59 @@ function edit(view, root, cell, session, atEnd = false) {
     input.style.height = Math.max(input.scrollHeight, 20) + 'px';
     view.requestMeasure();
   }
-  function change(text) {
+  function snapshot(depth) {
+    return { source: session.source, from: range.from, to: range.to,
+      openLeft: range.openLeft, openRight: range.openRight, value, depth };
+  }
+  function applySnapshot(entry) {
+    session.source = entry.source;
+    range.from = entry.from;
+    range.to = entry.to;
+    range.openLeft = entry.openLeft;
+    range.openRight = entry.openRight;
+    value = entry.value;
+  }
+  function change(text, meta) {
     if (view.state.readOnly || !view.dom.contains(input)) return;
-    value = text;
+    if (inner && meta?.kind === 'undo' && undoStack.length) {
+      let steps = 0;
+      while (undoStack.length && undoStack.at(-1).depth >= meta.afterDepth) {
+        redoStack.push(snapshot(meta.beforeDepth));
+        applySnapshot(undoStack.pop());
+        if (!undo(view)) break;
+        steps++;
+      }
+      if (steps && view.state.sliceDoc(range.from, range.to) === text) {
+        value = text;
+        if (root.isConnected) resize();
+        return;
+      }
+      undoStack.length = 0;
+      redoStack.length = 0;
+    } else if (inner && meta?.kind === 'redo' && redoStack.length) {
+      let steps = 0;
+      while (redoStack.length && redoStack.at(-1).depth <= meta.afterDepth) {
+        undoStack.push(snapshot(meta.beforeDepth));
+        applySnapshot(redoStack.pop());
+        if (!redo(view)) break;
+        steps++;
+      }
+      if (steps && view.state.sliceDoc(range.from, range.to) === text) {
+        value = text;
+        if (root.isConnected) resize();
+        return;
+      }
+      undoStack.length = 0;
+      redoStack.length = 0;
+    }
     const { from, to } = range;
     const doc = view.state.doc;
-    if (doc.sliceString(from, to) === value) return;
+    if (doc.sliceString(from, to) === text) { value = text; return; }
+    if (inner && meta) {
+      undoStack.push(snapshot(meta.beforeDepth));
+      redoStack.length = 0;
+    }
+    value = text;
     // Protect unbordered edge cells when clearing them, and keep a final
     // backslash from escaping a closing delimiter.
     const prefix = range.openLeft && (!value.trim() || /^(?:#|>|[-+*] |[0-9]+[.)] )/.test(value)) ? '| ' : '';
@@ -159,7 +252,7 @@ function edit(view, root, cell, session, atEnd = false) {
     if (prefix) range.openLeft = false;
     if (suffix) range.openRight = false;
     view.dispatch({ changes: { from, to, insert }, userEvent: 'input.type',
-      annotations: dirty ? [] : isolateHistory.of('before') });
+      annotations: inner ? isolateHistory.of('full') : dirty ? [] : isolateHistory.of('before') });
     dirty = true;
     if (root.isConnected) resize();
     else if (!view.dom.contains(input)) view.focus();
@@ -219,10 +312,17 @@ function edit(view, root, cell, session, atEnd = false) {
     if (event.isComposing || (inner && !inner.contentDOM.contains(event.target))) return;
     const { shiftKey } = event;
     if (event.ctrlKey || event.metaKey) {
-      if (!inner && ['z', 'y'].includes(event.key.toLowerCase())) {
+      const lower = event.key.toLowerCase();
+      if (lower === 'b' || lower === 'i') {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleCellInline(input, lower === 'b' ? 'bold' : 'italic');
+        return;
+      }
+      if (!inner && ['z', 'y'].includes(lower)) {
         event.preventDefault();
         view.focus();
-        (shiftKey || event.key.toLowerCase() === 'y' ? redo : undo)(view);
+        (shiftKey || lower === 'y' ? redo : undo)(view);
       }
       return;
     }

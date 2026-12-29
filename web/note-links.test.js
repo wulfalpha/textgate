@@ -82,3 +82,32 @@ test('browser preview renders wiki links safely and skips code, front matter and
   assert.match(fragment.textContent, /\[\[Code\]\]/);
   dom.window.close();
 });
+
+test('aliased and unaliased wiki links in GFM tables preserve escaped pipes', () => {
+  const source = '| Note | Other |\n| --- | --- |\n| [[Target\\|Alias]] [[Missing]] [[Missing]] | [[Target]] |';
+  const parsed = state(source, source.indexOf('Target\\|Alias') + 2);
+  assert.deepEqual(noteLinkAt(parsed), { href: 'Target', wiki: true });
+  const aliased = wikiLinkTarget(parsed, 'Target', { position: source.indexOf('Target\\|Alias') + 2 });
+  assert.equal(parsed.sliceDoc(aliased.from, aliased.to), 'Target');
+  assert.equal(aliased.aliased, true);
+  assert.equal(aliased.inTable, true);
+  assert.equal(wikiIdDestination(aliased.href, '202612291340', aliased.aliased, aliased.inTable), '202612291340');
+
+  // Cell-range targeting resolves the exact occurrence inside a rendered Live table cell.
+  const cellFrom = source.indexOf('[[Target\\|Alias]]');
+  const cellTo = source.indexOf(' | [[Target]]');
+  const second = wikiLinkTarget(parsed, 'Missing', { range: { from: cellFrom, to: cellTo }, occurrence: 1, expectedCount: 2 });
+  assert.equal(second.from, source.lastIndexOf('Missing'));
+  assert.equal(second.aliased, false);
+  assert.equal(second.inTable, true);
+  assert.equal(wikiIdDestination(second.href, '202612291340', second.aliased, second.inTable), '202612291340\\|Missing');
+});
+
+test('bare GFM URLs and escaped-bang wiki links resolve in editor link navigation', () => {
+  const bare = 'Visit https://example.com/docs and www.example.org today.';
+  assert.deepEqual(noteLinkAt(state(bare, bare.indexOf('example.com'))), { href: 'https://example.com/docs', wiki: false });
+  assert.deepEqual(noteLinkAt(state(bare, bare.indexOf('example.org'))), { href: 'https://www.example.org', wiki: false });
+  const escaped = '\\![[Target]] and \\\\![[Embed]]';
+  assert.deepEqual(noteLinkAt(state(escaped, escaped.indexOf('Target'))), { href: 'Target', wiki: true });
+  assert.equal(noteLinkAt(state(escaped, escaped.indexOf('Embed'))), null);
+});

@@ -258,3 +258,92 @@ fn unknown_handles_cannot_nominate_recovery_paths_and_missing_clean_tabs_do_not_
     assert_eq!(restored.active, 1);
     assert_eq!(restored.warnings.len(), 1);
 }
+
+#[test]
+fn compact_encoding_avoids_clean_duplication_and_reads_legacy_byte_arrays() {
+    let dir = tempfile::tempdir().unwrap();
+    let clean_path = dir.path().join("clean.md");
+    let dirty_path = dir.path().join("dirty.md");
+    let body = "abcdefghij".repeat(10_000); // 100 KB
+    fs::write(&clean_path, &body).unwrap();
+    fs::write(&dirty_path, &body).unwrap();
+    let documents = Documents::default();
+    let clean_id = named(&documents, &clean_path);
+    let dirty_id = named(&documents, &dirty_path);
+    let session = capture(
+        &documents,
+        Checkpoint {
+            tabs: vec![
+                tab(clean_id, &body, false),
+                tab(dirty_id, &format!("{body}!"), true),
+            ],
+            active: 0,
+            closed: false,
+        },
+    )
+    .unwrap();
+    let encoded = serde_json::to_vec(&session).unwrap();
+    // Clean tab stores text once (~100 KB); dirty tab stores text + base64 baseline (~233 KB).
+    // Legacy JSON integer-array encoding would exceed 950 KB.
+    assert!(
+        encoded.len() < 400_000,
+        "expected compact checkpoint, got {} bytes",
+        encoded.len()
+    );
+    let decoded: Session = serde_json::from_slice(&encoded).unwrap();
+    assert_eq!(decoded, session);
+
+    // Legacy integer-array baseline from earlier versions still loads cleanly.
+    let legacy = serde_json::json!({
+        "version": VERSION,
+        "tabs": [{
+            "original": [dirty_path, [111, 108, 100]],
+            "contents": "new",
+            "dirty": true,
+            "anchor": 0,
+            "head": 0
+        }],
+        "active": 0,
+        "closed": false
+    });
+    let parsed: Session = serde_json::from_value(legacy).unwrap();
+    assert_eq!(
+        parsed.tabs[0].original.as_ref().unwrap().1.as_deref(),
+        Some(b"old".as_slice())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_restore_closes_earlier_documents_so_they_do_not_leak_already_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let link = dir.path().join("broken.md");
+    std::os::unix::fs::symlink(dir.path().join("missing.md"), &link).unwrap();
+    let session = Session {
+        version: VERSION,
+        tabs: vec![
+            StoredTab {
+                original: Some((link.clone(), Some(b"old".to_vec()))),
+                contents: "draft".into(),
+                dirty: true,
+                anchor: 0,
+                head: 0,
+            },
+            StoredTab {
+                original: Some((link.clone(), Some(b"old".to_vec()))),
+                contents: "clean".into(),
+                dirty: false,
+                anchor: 0,
+                head: 0,
+            },
+        ],
+        active: 0,
+        closed: false,
+    };
+    let documents = Documents::default();
+    assert!(restore(&documents, session).is_err());
+    assert!(
+        documents.named_documents().is_empty(),
+        "partial restore must not leak open document slots"
+    );
+}

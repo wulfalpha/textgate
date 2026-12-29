@@ -77,8 +77,8 @@ test('desktop rendering goes through the Rust command', async () => {
 });
 
 test('sanitizing removes executable HTML and javascript links', () => {
-  const output = html(sanitize('<script>alert(1)</script><img src=x onerror=alert(1)><a href="javascript:alert(1)">bad</a><form><input type="text"></form>', purifier));
-  assert.doesNotMatch(output, /<script|onerror|href="javascript:|<input|<form/);
+  const output = html(sanitize('<script>alert(1)</script><img src=x onerror=alert(1)><a href="javascript:alert(1)">bad</a><a href="s3://bucket/key">s3</a><div class="menu-popup table-menu">spoof</div><form><input type="text"></form>', purifier));
+  assert.doesNotMatch(output, /<script|onerror|href="javascript:|href="s3:|menu-popup|table-menu|<input|<form/);
 });
 
 test('real comrak output keeps GFM and drops anything interactive or unsafe', () => {

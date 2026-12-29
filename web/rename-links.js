@@ -1,5 +1,6 @@
 import { parser, GFM } from '@lezer/markdown';
 import { wikiLinks } from './note-links.js';
+import { frontMatterEnd } from './markdown-structure.js';
 const markdown = parser.configure([...GFM, wikiLinks]);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -35,7 +36,7 @@ export async function renameCandidates(sources) {
       do { tree = parse.advance(); } while (!tree && performance.now() < deadline);
       if (!tree) await pause();
     }
-    const front = /^---(?:\r\n?|\n)[\s\S]*?(?:\r\n?|\n)---[ \t]*(?:(?:\r\n?|\n)|$)/.exec(text)?.[0].length ?? 0;
+    const front = frontMatterEnd(text);
     const spans = [];
     tree.iterate({ enter(node) {
       if (node.to <= front || ['Image', 'FencedCode', 'CodeBlock', 'InlineCode', 'HTMLBlock', 'HTMLTag'].includes(node.name)) return false;

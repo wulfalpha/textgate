@@ -192,6 +192,10 @@ impl Documents {
         self.granted.lock().unwrap().contains(&normalize(path))
     }
 
+    pub fn forget_grant(&self, path: &Path) {
+        self.granted.lock().unwrap().remove(&normalize(path));
+    }
+
     // A file a tab has opened or saved stays allowed, so closing the folder it
     // came from does not stop that tab from saving.
     pub(super) fn remember(&self, path: &Path) {
@@ -365,8 +369,10 @@ impl Documents {
             slots.approved = None;
             drop(open);
             self.remember(path);
+            Ok(())
+        } else {
+            Err(failure("The file changed while opening. Open it again."))
         }
-        Ok(())
     }
 
     pub(super) fn save(
@@ -395,13 +401,12 @@ impl Documents {
             }
         };
         let expected = match (stored, mode) {
-            (Some(bytes), _) => Some(bytes),
-            // A Save As onto another file checks it is still what the dialog confirmed.
-            (None, SaveMode::Replace) => snapshot(&target).ok(),
-            (None, _) => None,
-        }
-        .ok_or_else(|| failure("Open the document again before saving."))?;
-        match save(&target, contents, expected.as_deref()) {
+            (Some(bytes), _) => bytes,
+            // A Save As onto another file checks it is still what was observed now.
+            (None, SaveMode::Replace) => snapshot(&target)?,
+            (None, _) => return Err(failure("Open the document again before saving.")),
+        };
+        match save_observed(&target, contents, expected.as_deref()) {
             Ok(()) => {
                 // A newly created file now resolves fully.
                 let file = identity(&target);
@@ -413,16 +418,15 @@ impl Documents {
                 self.remember(path);
                 Ok(())
             }
-            Err(SaveError::Conflict { missing }) => {
-                // Approval covers only the version on disk now; a later outside
-                // edit produces another conflict rather than being overwritten.
-                let disk = snapshot(&target)?;
+            Err(WriteError::Conflict { missing, observed }) => {
+                // Approval covers only the exact version observed during this
+                // conflict check; a later outside edit produces another conflict.
                 if let Some(slots) = self.open.lock().unwrap().get_mut(&document) {
-                    slots.approved = Some((target, disk));
+                    slots.approved = Some((target, observed));
                 }
                 Err(SaveError::Conflict { missing })
             }
-            Err(error) => Err(error),
+            Err(WriteError::Other(error)) => Err(error),
         }
     }
 }

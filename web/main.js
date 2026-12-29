@@ -1,4 +1,4 @@
-import { activeCellEditor, cellPosition } from './live-table.js';
+import { activeCellEditor, cellPosition, cellRange, isCellFocused, toggleCellInline } from './live-table.js';
 import { setupTableMenu, tableCommands } from './table-menu.js';
 import { setupThemes } from './themes.js';
 import { appDialogOpen, setupMenus } from './menus.js';
@@ -322,7 +322,8 @@ async function closeApprovedTab(tab) {
   const before = snapshotDocument(stateOf(tab));
   if (sessionRecovery && !await sessionRecovery.commit(() => captureSession(tab))) return false;
   if (!snapshotDocument(stateOf(tab)).eq(before)) {
-    sessionRecovery?.schedule();
+    // Re-include the edited tab in the durable checkpoint before prompting.
+    await sessionRecovery?.commit();
     return closeTab(tab);
   }
   discardTab(tab);
@@ -585,7 +586,10 @@ function updateEditorStatus() {
 }
 // Capture before Vim can stop propagation, then read the resulting mode.
 for (const event of ['keydown', 'keyup', 'focusin', 'focusout']) {
-  view.dom.addEventListener(event, () => queueMicrotask(updateEditorStatus), true);
+  view.dom.addEventListener(event, () => queueMicrotask(() => {
+    updateEditorStatus();
+    if (event === 'focusin' || event === 'focusout') updateToolbar();
+  }), true);
 }
 $('quit').onclick = () => run(async () => {
   if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
@@ -602,6 +606,21 @@ defineVimFileCommands(Vim, {
     if (tabs.size > 1) { await closeApprovedTab(tabs.active); return; }
     if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
     await finishQuit(true);
+  },
+  // Bind :wq/:x to the tab that started saving and never discard edits typed
+  // while a Save or conflict dialog was open.
+  writeClose: async () => {
+    const target = tabs.active;
+    if (!await saveDocument(false, target) || !tabs.list.includes(target)) return;
+    if (dirty(target)) {
+      if (tabs.size > 1) { await closeTab(target); return; }
+      if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
+      await finishQuit(false);
+      return;
+    }
+    if (tabs.size > 1) { await closeApprovedTab(target); return; }
+    if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
+    await finishQuit(false);
   },
   message: (text) => { $('status').textContent = text; },
   // Vim is still handling the key when these run; switch tabs once it is done.
@@ -686,8 +705,20 @@ view.dom.addEventListener('click', (event) => {
   const anchor = event.target.closest('a');
   if (anchor) {
     event.preventDefault();
+    const href = anchor.getAttribute('href') ?? '';
+    const wiki = anchor.getAttribute('data-wikilink') === 'true';
+    const table = anchor.closest('.cm-lp-table');
+    const cell = table && anchor.closest('th, td');
+    if (table) {
+      const range = cell ? cellRange(view, table, cell) : null;
+      const peers = cell ? [...cell.querySelectorAll('a[data-wikilink="true"]')].filter((a) => a.getAttribute('href') === href) : [];
+      void run(() => followNoteLink(range
+        ? { href, wiki, range: { from: range.from, to: range.to }, occurrence: peers.indexOf(anchor), expectedCount: peers.length }
+        : { href, wiki, position: -1 }));
+      return;
+    }
     const position = view.posAtDOM(anchor);
-    void run(() => followNoteLink({ href: anchor.getAttribute('href') ?? '', wiki: anchor.getAttribute('data-wikilink') === 'true', position }));
+    void run(() => followNoteLink({ href, wiki, position }));
     return;
   }
   if (!(event.metaKey || event.ctrlKey)) return;
@@ -715,6 +746,8 @@ function setMode(next) {
   refresh();
   refreshPreview();
 }
+const cellInlineCommands = new Set(['bold', 'italic', 'strike', 'code']);
+const cellBlockCommands = new Set(['bulletList', 'orderedList', 'taskList', 'blockquote', 'codeBlock', 'table']);
 const commands = {
   bold: () => format.toggleInline(view, 'bold'), italic: () => format.toggleInline(view, 'italic'),
   strike: () => format.toggleInline(view, 'strike'), code: () => format.toggleInline(view, 'code'),
@@ -724,15 +757,21 @@ const commands = {
   undo: () => undo(view), redo: () => redo(view),
 };
 function updateToolbar() {
+  const inCell = isCellFocused(document.activeElement);
   const { active, heading } = format.activeFormats(view.state);
   for (const button of document.querySelectorAll('[data-command]')) {
     const command = button.dataset.command;
     if (command === 'undo') button.disabled = !undoDepth(view.state);
     else if (command === 'redo') button.disabled = !redoDepth(view.state);
-    else if (command !== 'table') setPressed(button, active.has(command));
+    else {
+      if (cellBlockCommands.has(command)) button.disabled = inCell;
+      if (command !== 'table') setPressed(button, !inCell && active.has(command));
+    }
   }
+  $('block-type').disabled = inCell;
   $('block-type').value = heading ? String(heading) : 'paragraph';
-  setPressed($('edit-link'), active.has('link'));
+  $('edit-link').disabled = inCell;
+  setPressed($('edit-link'), !inCell && active.has('link'));
 }
 // Only touch attributes that change: native menus observe these mutations.
 function setPressed(element, pressed) {
@@ -740,15 +779,26 @@ function setPressed(element, pressed) {
 }
 for (const button of document.querySelectorAll('[data-command]')) {
   button.addEventListener('mousedown', (event) => event.preventDefault());
-  button.onclick = () => { commands[button.dataset.command](); view.focus(); };
+  button.onclick = () => {
+    const command = button.dataset.command;
+    if (isCellFocused(document.activeElement)) {
+      if (cellInlineCommands.has(command)) { toggleCellInline(document.activeElement, command); return; }
+      if (cellBlockCommands.has(command)) return;
+      view.focus();
+    }
+    commands[command]();
+    view.focus();
+  };
 }
 $('block-type').onchange = (event) => {
+  if (isCellFocused(document.activeElement)) return;
   format.setHeading(view, event.target.value === 'paragraph' ? 0 : Number(event.target.value));
   view.focus();
 };
 $('mode-live').onclick = () => { setMode('live'); view.focus(); };
 $('mode-source').onclick = () => { setMode('source'); view.focus(); };
 $('edit-link').onclick = () => {
+  if (isCellFocused(document.activeElement)) return;
   $('link-url').value = format.linkAt(view.state)?.href ?? '';
   $('link-error').textContent = '';
   $('link-dialog').showModal();

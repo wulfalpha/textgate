@@ -3,7 +3,7 @@
 The desktop app has native **File**, **Edit**, **View**, and **Help** menus.
 On macOS, About and Quit appear in the application menu. Browser-only development
 uses an in-page menu bar. The Live/Source switch and formatting toolbar
-remain visible; View controls the sidebar (Files or Outline), preview pane, Vim bindings, line numbers,
+remain visible; View controls the sidebar (Files, Outline, Backlinks, or Link Health), preview pane, Vim bindings, line numbers,
 spell checking, and themes.
 
 | Action | Shortcut |
@@ -18,7 +18,10 @@ spell checking, and themes.
 | Go to tab 1–8 / last tab | Ctrl/Cmd+1–8 / Ctrl/Cmd+9 |
 | Quit | Ctrl/Cmd+Q |
 | Zoom in / out / actual size | Ctrl/Cmd+= / - / 0 |
+| Bold / italic | Ctrl/Cmd+B / Ctrl/Cmd+I |
+| Follow note or web link at cursor | Ctrl/Cmd+Enter (or Ctrl/Cmd+click) |
 | Check or uncheck tasks on the selected lines | Ctrl/Cmd+Shift+X |
+| Reset theme to Default | Ctrl/Cmd+Alt+0 |
 | Move between tabs, sidebar, editor and preview | F6 / Shift+F6 |
 | Rename / move to trash (file browser) | F2 / Delete (Cmd+Backspace on macOS) |
 | Command Palette (DHD) | Ctrl/Cmd+P |

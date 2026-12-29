@@ -227,7 +227,7 @@ pub(crate) fn inventory(root: &crate::workspace::Root, entry_limit: usize) -> In
                 warn(&mut warnings, "A non-Unicode filename was skipped.".into());
                 continue;
             };
-            if name.starts_with('.') {
+            if name.starts_with('.') || name == "node_modules" {
                 continue;
             }
             let path = entry.path();
@@ -398,17 +398,43 @@ impl Index {
                 break;
             }
             let contents = (|| -> Result<String, String> {
-                let file = fs::File::open(path).map_err(|e| e.to_string())?;
+                if !root.contains(path) {
+                    return Err("File moved outside the workspace.".into());
+                }
+                if !fs::symlink_metadata(path)
+                    .map_err(|e| e.to_string())?
+                    .is_file()
+                {
+                    return Err("Not a regular file.".into());
+                }
+                let mut options = fs::OpenOptions::new();
+                options.read(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+                }
+                let file = options.open(path).map_err(|e| e.to_string())?;
+                if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+                    return Err("Not a regular file.".into());
+                }
                 let mut bytes = Vec::new();
                 file.take((FILE_LIMIT + 1) as u64)
                     .read_to_end(&mut bytes)
                     .map_err(|e| e.to_string())?;
-                used += bytes.len();
-                if bytes.len() > FILE_LIMIT || used > TOTAL_LIMIT {
+                if !root.contains(path) {
+                    return Err("File moved outside the workspace during indexing.".into());
+                }
+                if bytes.len() > FILE_LIMIT {
+                    return Err("File exceeds 4 MiB; skipped.".into());
+                }
+                if used + bytes.len() > TOTAL_LIMIT {
+                    used = TOTAL_LIMIT + 1;
                     return Err(
                         "Backlink indexing size limit reached; results are incomplete.".into(),
                     );
                 }
+                used += bytes.len();
                 String::from_utf8(bytes)
                     .map_err(|_| "Not valid UTF-8; skipped without modifying the file.".into())
             })();
@@ -427,6 +453,9 @@ impl Index {
                 }
                 Err(error) => {
                     warn(&mut warnings, format!("{}: {error}", path.display()));
+                    if used > TOTAL_LIMIT {
+                        break;
+                    }
                 }
             }
             if used > TOTAL_LIMIT {

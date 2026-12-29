@@ -643,3 +643,19 @@ fn preserves_permissions_and_rejects_readonly_files() {
         0o666 & !umask
     );
 }
+
+#[test]
+fn keep_refuses_when_opening_target_does_not_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.md");
+    let b = dir.path().join("b.md");
+    fs::write(&a, b"a").unwrap();
+    fs::write(&b, b"b").unwrap();
+    let documents = Documents::default();
+    documents.grant(&a);
+    documents.grant(&b);
+    let doc = documents.create();
+    documents.open(doc, &a).unwrap();
+    assert!(documents.keep(doc, &b).is_err());
+    assert_eq!(documents.document_path(doc).unwrap(), None);
+}

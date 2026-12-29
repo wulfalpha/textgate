@@ -68,18 +68,17 @@ fn prepare(
     {
         return Err("Create notes using a relative path inside the open folder.".into());
     }
-    if wiki && relative.extension().is_none() {
-        relative.set_extension("md");
+    let supported_extension = |path: &Path| {
+        path.extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| EXTENSIONS.iter().any(|ext| s.eq_ignore_ascii_case(ext)))
+    };
+    if wiki && !supported_extension(&relative) {
+        let mut name = relative.into_os_string();
+        name.push(".md");
+        relative = PathBuf::from(name);
     }
-    // An ID plus a title containing punctuation is still an ID link.
-    if wiki && notes::link_id(link).is_some() {
-        relative = PathBuf::from(format!("{link}.md"));
-    }
-    if !relative
-        .extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| EXTENSIONS.iter().any(|ext| s.eq_ignore_ascii_case(ext)))
-    {
+    if !supported_extension(&relative) {
         return Err("New linked notes must end in .md, .markdown or .txt.".into());
     }
     for component in relative.components() {
@@ -427,5 +426,29 @@ mod tests {
         assert!(prepare(&docs, None, "outside/new.md", false).is_err());
         assert!(prepare(&docs, None, "broken.md", false).is_err());
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn wiki_links_with_dots_in_title_prepare_and_create_markdown_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = setup(dir.path());
+        let proposal = prepare(&docs, None, "Release v1.2", true).unwrap();
+        assert_eq!(
+            Path::new(&proposal.path).file_name().unwrap(),
+            "Release v1.2.md"
+        );
+        assert_eq!(proposal.filename_error, None);
+        let created = create(
+            &docs,
+            None,
+            "Release v1.2",
+            true,
+            &proposal.root,
+            false,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(Path::new(&created).file_name().unwrap(), "Release v1.2.md");
+        assert!(Path::new(&created).is_file());
     }
 }

@@ -184,7 +184,7 @@ pub struct Pending {
 // Independently verify worker spans against the native Markdown tree. Link
 // ranges are inclusive in comrak and use UTF-8 columns; worker offsets use
 // UTF-16. Reference destinations live in definitions, not link usage nodes.
-type LinkRange = (usize, usize, String, bool);
+type LinkRange = (usize, usize, String, bool, bool);
 type ByteRange = (usize, usize);
 type DestinationGuards = (Vec<LinkRange>, Vec<ByteRange>);
 

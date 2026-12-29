@@ -1,6 +1,7 @@
-// YAML front matter is not Markdown. Match comrak's --- closing fence.
+// YAML front matter is not Markdown. Match comrak's exact --- delimiter:
+// allow empty front matter and LF/CRLF/CR, without trailing spaces on fences.
 export function frontMatterEnd(text) {
-  return /^---\n[\s\S]*?\n---[ \t]*(?:\n|$)/.exec(text)?.[0].length ?? 0;
+  return /^\ufeff?---(?:\r\n?|\n)(?:[\s\S]*?(?:\r\n?|\n))?---(?:\r\n?|\n|$)/.exec(text)?.[0].length ?? 0;
 }
 
 export function headingsFromTree(tree, slice, start) {

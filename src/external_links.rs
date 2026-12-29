@@ -21,8 +21,13 @@ fn web_url(href: &str) -> Result<Url, &'static str> {
 #[tauri::command]
 pub async fn open_web_link(href: String) -> Result<(), String> {
     let url = web_url(&href)?;
-    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
-        .map_err(|error| format!("Could not open the browser: {error}"))
+    let target = url.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri_plugin_opener::open_url(&target, None::<&str>)
+            .map_err(|error| format!("Could not open the browser: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

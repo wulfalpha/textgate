@@ -127,18 +127,21 @@ pub(crate) fn candidates(
         return Err("Save this note or use Open Folder before following relative links.".into());
     };
     let mut relative = PathBuf::from(link);
-    if wiki && relative.extension().is_none() {
-        relative.set_extension("md");
+    let supported_extension = |path: &Path| {
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                extensions
+                    .iter()
+                    .any(|allowed| extension.eq_ignore_ascii_case(allowed))
+            })
+    };
+    if wiki && !supported_extension(&relative) {
+        let mut name = relative.into_os_string();
+        name.push(".md");
+        relative = PathBuf::from(name);
     }
-    if !relative
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            extensions
-                .iter()
-                .any(|allowed| extension.eq_ignore_ascii_case(allowed))
-        })
-    {
+    if !supported_extension(&relative) {
         return Err(format!(
             "Supported file extensions: {}.",
             extensions.join(", ")
@@ -334,5 +337,26 @@ mod tests {
                 .unwrap();
             assert!(resolve(&documents, None, "escape.md", false).is_err());
         }
+    }
+
+    #[test]
+    fn wiki_links_with_dots_in_title_resolve_to_markdown_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let v12 = dir.path().join("Release v1.2.md");
+        let nodejs = dir.path().join("Node.js.md");
+        fs::write(&v12, "# v1.2").unwrap();
+        fs::write(&nodejs, "# Node.js").unwrap();
+        let documents = Documents::default();
+        documents.set_root(Some(Root::new(dir.path()).unwrap()));
+        assert_eq!(
+            resolve(&documents, None, "Release v1.2", true).unwrap(),
+            fs::canonicalize(&v12).unwrap()
+        );
+        assert_eq!(
+            resolve(&documents, None, "Node.js", true).unwrap(),
+            fs::canonicalize(&nodejs).unwrap()
+        );
+        // Non-wiki links still require an explicit supported extension.
+        assert!(resolve(&documents, None, "Node.js", false).is_err());
     }
 }

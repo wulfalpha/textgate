@@ -1,5 +1,9 @@
 use serde::Serialize;
-use std::{fs, io::Write, path::Path};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::{Component, Path},
+};
 use tauri::Manager;
 
 #[derive(Serialize)]
@@ -38,7 +42,15 @@ fn read_theme(directory: &Path, name: &str) -> Result<String, String> {
             "@media (prefers-color-scheme: dark) {{\n{dark}\n}}\n"
         ));
     }
-    if name.contains(['/', '\\']) || !name.ends_with(".css") || name == ".css" {
+    let single_name = matches!(
+        Path::new(name).components().collect::<Vec<_>>().as_slice(),
+        [Component::Normal(_)]
+    );
+    if !single_name
+        || name.contains(['/', '\\', ':', '\0'])
+        || !name.ends_with(".css")
+        || name == ".css"
+    {
         return Err("Choose a CSS filename in the themes directory.".into());
     }
     let path = directory.join(name);
@@ -46,7 +58,25 @@ fn read_theme(directory: &Path, name: &str) -> Result<String, String> {
     if !metadata.is_file() || metadata.len() > 1_048_576 {
         return Err("Themes must be regular CSS files smaller than 1 MiB.".into());
     }
-    fs::read_to_string(path).map_err(|e| e.to_string())
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(&path).map_err(|e| e.to_string())?;
+    if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err("Themes must be regular CSS files smaller than 1 MiB.".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(1_048_576 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > 1_048_576 {
+        return Err("Themes must be regular CSS files smaller than 1 MiB.".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "Themes must be valid UTF-8 CSS files.".into())
 }
 
 fn load(root: &Path, selection: Option<String>) -> Result<ThemeState, String> {
@@ -187,9 +217,11 @@ mod tests {
             "../secret.css",
             "/tmp/secret.css",
             "..\\secret.css",
+            "C:secret.css",
+            ".css",
             "theme.txt",
         ] {
-            assert!(load(&root.0, Some(name.into())).is_err());
+            assert!(load(&root.0, Some(name.into())).is_err(), "{name}");
         }
         fs::write(root.0.join("themes/custom.css"), "body { color: red; }").unwrap();
         load(&root.0, Some("custom.css".into())).unwrap();

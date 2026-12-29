@@ -15,7 +15,7 @@ export function decodeDocument(bytes) {
     // Lossy decoding would replace bytes with U+FFFD and corrupt the file on save.
     throw new Error('This file is not valid UTF-8 text, so it was not opened.');
   }
-  const bom = text.startsWith('﻿');
+  const bom = text.startsWith('\uFEFF');
   if (bom) text = text.slice(1);
   const counts = { '\r\n': 0, '\n': 0, '\r': 0 };
   const endings = Array.from(text.matchAll(/\r\n|\n|\r/g), ([ending]) => ending);
@@ -28,7 +28,7 @@ export function decodeDocument(bytes) {
 export function encodeDocument(text, format = defaultFormat) {
   let index = 0;
   const body = text.replace(/\n/g, () => format.endings?.[index++] ?? format.lineEnding);
-  return (format.bom ? '﻿' : '') + body;
+  return (format.bom ? '\uFEFF' : '') + body;
 }
 
 export function lineEndingLabel(format) {

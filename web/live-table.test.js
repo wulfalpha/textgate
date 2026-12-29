@@ -10,7 +10,8 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Marked } from 'marked';
 import { installDom, closeDom } from './test-dom.js';
 import { livePreview } from './live-preview.js';
-import { cellPosition } from './live-table.js';
+import { cellPosition, cellRange, isCellFocused, toggleCellInline } from './live-table.js';
+import { undoDepth } from '@codemirror/commands';
 
 const dom = installDom();
 test.after(() => closeDom(dom));
@@ -295,4 +296,53 @@ test('Vim table objects work from exposed Markdown and leave normal tag selectio
   vimKeys(plain, 'v', 'i', 't');
   const { from, to } = plain.state.selection.main;
   assert.equal(selected(), plain.state.sliceDoc(from, to));
+});
+
+test('Vim cell undo restores unbordered rows byte-for-byte and shares outer document history', async t => {
+  const doc = 'Start\n\nA | B\n--- | ---\nred blue | two\n\nEnd';
+  const view = await make(t, doc, true);
+  click(view, 2);
+  const inner = EditorView.findFromDOM(view.dom.querySelector('td .cm-content'));
+  vimKeys(inner, 'd', 'w');
+  assert.equal(view.state.doc.toString(), doc.replace('red blue', 'blue'));
+  vimKeys(inner, 'd', 'd');
+  assert.equal(view.state.doc.toString(), doc.replace('red blue | two', '|  | two'));
+  // First u genuinely undoes dd on the outer document, removing the protective "| ".
+  vimKeys(inner, 'u');
+  assert.equal(view.state.doc.toString(), doc.replace('red blue', 'blue'));
+  // Second u restores the original unbordered row cleanly with zero history left.
+  vimKeys(inner, 'u');
+  assert.equal(view.state.doc.toString(), doc);
+  assert.equal(undoDepth(view.state), 0);
+  // Ctrl+R redoes dw cleanly onto the outer document as well.
+  key(inner.contentDOM, 'r', { ctrlKey: true });
+  assert.equal(view.state.doc.toString(), doc.replace('red blue', 'blue'));
+  vimKeys(inner, 'Escape');
+  assert.ok(undo(view));
+  assert.equal(view.state.doc.toString(), doc);
+});
+
+test('inline formatting and Ctrl+B/I act on the active Live table cell, never the outer cursor', async t => {
+  const view = await make(t);
+  // Place outer cursor in "Start" before opening a cell.
+  view.dispatch({ selection: { anchor: 0, head: 5 } });
+  const input = click(view, 0);
+  assert.equal(isCellFocused(input), true);
+  input.setSelectionRange(0, 4);
+  key(input, 'b', { ctrlKey: true });
+  assert.equal(input.value, '**Name**');
+  assert.equal(view.state.doc.toString(), source.replace('| Name |', '| **Name** |'));
+  assert.equal(document.activeElement, input);
+  // Toggling again unwraps the markers inside the cell.
+  assert.equal(toggleCellInline(input, 'bold'), true);
+  assert.equal(input.value, 'Name');
+  assert.equal(view.state.doc.toString(), source);
+
+  // cellRange locates exact source offsets for a rendered cell in the table.
+  key(input, 'Escape');
+  await tick();
+  const root = view.dom.querySelector('.cm-lp-table');
+  const cell = root.querySelectorAll('th, td')[3];
+  const bounds = cellRange(view, root, cell);
+  assert.equal(view.state.sliceDoc(bounds.from, bounds.to), '[two](https://example.org)');
 });

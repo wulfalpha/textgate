@@ -1,7 +1,8 @@
 //! Private, atomic recovery checkpoints. No command accepts a recovery path or
 //! a document baseline from the webview: those come from native document slots.
 use crate::documents::{DocumentId, Documents, SaveError, Version};
-use serde::{Deserialize, Serialize};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -39,14 +40,85 @@ pub struct Checkpoint {
     pub(crate) closed: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StoredTab {
     pub(crate) original: Option<Version>,
     pub(crate) contents: String,
     pub(crate) dirty: bool,
     pub(crate) anchor: usize,
     pub(crate) head: usize,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum WireBytes {
+    Same(bool),
+    Base64(String),
+    Legacy(Vec<u8>),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireStoredTab {
+    original: Option<(PathBuf, Option<WireBytes>)>,
+    contents: String,
+    dirty: bool,
+    anchor: usize,
+    head: usize,
+}
+
+impl Serialize for StoredTab {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let original = self.original.as_ref().map(|(path, bytes)| {
+            let encoded = bytes.as_ref().map(|bytes| {
+                if !self.dirty
+                    && !self.contents.is_empty()
+                    && bytes.as_slice() == self.contents.as_bytes()
+                {
+                    WireBytes::Same(true)
+                } else {
+                    WireBytes::Base64(STANDARD.encode(bytes))
+                }
+            });
+            (path.clone(), encoded)
+        });
+        WireStoredTab {
+            original,
+            contents: self.contents.clone(),
+            dirty: self.dirty,
+            anchor: self.anchor,
+            head: self.head,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for StoredTab {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = WireStoredTab::deserialize(deserializer)?;
+        let original = match wire.original {
+            Some((path, Some(WireBytes::Same(true)))) => {
+                Some((path, Some(wire.contents.as_bytes().to_vec())))
+            }
+            Some((_, Some(WireBytes::Same(false)))) => {
+                return Err(de::Error::custom("invalid recovery byte marker"));
+            }
+            Some((path, Some(WireBytes::Base64(encoded)))) => {
+                let bytes = STANDARD.decode(encoded).map_err(de::Error::custom)?;
+                Some((path, Some(bytes)))
+            }
+            Some((path, Some(WireBytes::Legacy(bytes)))) => Some((path, Some(bytes))),
+            Some((path, None)) => Some((path, None)),
+            None => None,
+        };
+        Ok(Self {
+            original,
+            contents: wire.contents,
+            dirty: wire.dirty,
+            anchor: wire.anchor,
+            head: wire.head,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -220,74 +292,87 @@ fn restore(documents: &Documents, session: Session) -> Result<RestoredSession, S
         interrupted: !session.closed,
         ..Default::default()
     };
-    for (index, tab) in session.tabs.into_iter().enumerate() {
-        let mut dirty = !session.closed && tab.dirty;
-        let result = documents.restore_recovery(tab.original.clone(), &tab.contents, dirty);
-        let (mut document, mut path, bytes) = match result {
-            Ok(open) => open,
-            Err(SaveError::AlreadyOpen { .. }) if dirty => {
-                restored.warnings.push("A duplicate recovered file was opened as Untitled to preserve its unsaved text.".into());
-                documents
-                    .restore_recovery(None, &tab.contents, true)
-                    .map_err(message)?
-            }
-            Err(SaveError::AlreadyOpen { .. }) => {
-                restored
-                    .warnings
-                    .push("A duplicate saved tab was skipped during recovery.".into());
-                continue;
-            }
-            Err(error) if !dirty => {
-                let path = tab
-                    .original
-                    .as_ref()
-                    .map(|(path, _)| path.display().to_string())
-                    .unwrap_or_else(|| "Untitled".into());
-                restored
-                    .warnings
-                    .push(format!("Could not reopen {path}: {}", message(error)));
-                if session.closed {
+    let outcome = (|| -> Result<(), String> {
+        for (index, tab) in session.tabs.into_iter().enumerate() {
+            let mut dirty = !session.closed && tab.dirty;
+            let result = documents.restore_recovery(tab.original.clone(), &tab.contents, dirty);
+            let (mut document, mut path, bytes) = match result {
+                Ok(open) => open,
+                Err(SaveError::AlreadyOpen { .. }) if dirty => {
+                    restored.warnings.push("A duplicate recovered file was opened as Untitled to preserve its unsaved text.".into());
+                    documents
+                        .restore_recovery(None, &tab.contents, true)
+                        .map_err(message)?
+                }
+                Err(SaveError::AlreadyOpen { .. }) => {
+                    restored
+                        .warnings
+                        .push("A duplicate saved tab was skipped during recovery.".into());
                     continue;
                 }
-                // If a clean file disappeared just before a crash (including
-                // during Trash), its cached text is still recoverable.
-                dirty = true;
-                documents
-                    .restore_recovery(tab.original.clone(), &tab.contents, true)
-                    .map_err(message)?
-            }
-            Err(error) => return Err(message(error)),
-        };
-        let contents = match String::from_utf8(bytes) {
-            Ok(contents) => contents,
-            Err(_) => {
-                documents.close(document);
-                restored.warnings.push(
-                    "A saved document could not be reopened because it is not valid UTF-8.".into(),
-                );
-                if session.closed {
-                    continue;
+                Err(error) if !dirty => {
+                    let path = tab
+                        .original
+                        .as_ref()
+                        .map(|(path, _)| path.display().to_string())
+                        .unwrap_or_else(|| "Untitled".into());
+                    restored
+                        .warnings
+                        .push(format!("Could not reopen {path}: {}", message(error)));
+                    if session.closed {
+                        continue;
+                    }
+                    // If a clean file disappeared just before a crash (including
+                    // during Trash), its cached text is still recoverable.
+                    dirty = true;
+                    documents
+                        .restore_recovery(tab.original.clone(), &tab.contents, true)
+                        .map_err(message)?
                 }
-                dirty = true;
-                let recovered = documents
-                    .restore_recovery(tab.original.clone(), &tab.contents, true)
-                    .map_err(message)?;
-                document = recovered.0;
-                path = recovered.1;
-                tab.contents.clone()
+                Err(error) => return Err(message(error)),
+            };
+            let contents = match String::from_utf8(bytes) {
+                Ok(contents) => contents,
+                Err(_) => {
+                    documents.close(document);
+                    let display = path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "A saved document".into());
+                    restored.warnings.push(format!(
+                        "{display} could not be reopened because it is not valid UTF-8."
+                    ));
+                    if session.closed {
+                        continue;
+                    }
+                    dirty = true;
+                    let recovered = documents
+                        .restore_recovery(tab.original.clone(), &tab.contents, true)
+                        .map_err(message)?;
+                    document = recovered.0;
+                    path = recovered.1;
+                    tab.contents.clone()
+                }
+            };
+            if index == session.active {
+                restored.active = restored.tabs.len();
             }
-        };
-        if index == session.active {
-            restored.active = restored.tabs.len();
+            restored.tabs.push(RestoredTab {
+                document,
+                path: path.map(|path| path.to_string_lossy().into_owned()),
+                contents,
+                dirty,
+                anchor: tab.anchor,
+                head: tab.head,
+            });
         }
-        restored.tabs.push(RestoredTab {
-            document,
-            path: path.map(|path| path.to_string_lossy().into_owned()),
-            contents,
-            dirty,
-            anchor: tab.anchor,
-            head: tab.head,
-        });
+        Ok(())
+    })();
+    if let Err(error) = outcome {
+        for tab in restored.tabs {
+            documents.close(tab.document);
+        }
+        return Err(error);
     }
     Ok(restored)
 }

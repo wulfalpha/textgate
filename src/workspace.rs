@@ -232,7 +232,40 @@ pub(crate) fn checked_name(name: &str) -> Result<&str, String> {
     if name.ends_with('.') {
         return Err("Names cannot end with a dot.".into());
     }
+    let stem = name.split('.').next().unwrap_or(name);
+    if is_reserved_windows_name(stem) {
+        return Err("That name is reserved by the operating system.".into());
+    }
     Ok(name)
+}
+
+fn is_reserved_windows_name(stem: &str) -> bool {
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 fn known_extension(name: &str) -> bool {
@@ -280,12 +313,20 @@ fn create(root: &Root, folder: &Path, name: &str, kind: Kind) -> Result<PathBuf,
 }
 
 // Two names for one entry, as on case-insensitive file systems (`a.md` and `A.md`).
+// Distinct hard links share an inode too, so require case-only filename equality
+// on Unix; otherwise POSIX rename(2) would silently succeed as a no-op.
 fn same_entry(a: &Path, b: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        matches!((fs::symlink_metadata(a), fs::symlink_metadata(b)),
-            (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino())
+        let case_only = a.parent() == b.parent()
+            && a.file_name()
+                .and_then(|n| n.to_str())
+                .zip(b.file_name().and_then(|n| n.to_str()))
+                .is_some_and(|(x, y)| x != y && x.to_lowercase() == y.to_lowercase());
+        case_only
+            && matches!((fs::symlink_metadata(a), fs::symlink_metadata(b)),
+                (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino())
     }
     #[cfg(windows)]
     {
@@ -463,6 +504,10 @@ pub fn workspace(documents: tauri::State<'_, Documents>) -> Option<Workspace> {
 
 #[tauri::command]
 pub fn close_workspace(app: tauri::AppHandle, documents: tauri::State<'_, Documents>) {
+    if let Some(root) = documents.root() {
+        documents.forget_grant(&root.given);
+        documents.forget_grant(&root.real);
+    }
     documents.set_root(None);
     if let Some(file) = stored_at(&app) {
         let _ = store(&file, None);

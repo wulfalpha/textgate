@@ -24,7 +24,7 @@ const count = (params) => {
   return Number.isInteger(value) && value > 0 ? value : null;
 };
 
-export function defineVimFileCommands(Vim, { run, save, saveAs, isDirty, close, message, tabs }) {
+export function defineVimFileCommands(Vim, { run, save, saveAs, isDirty, close, writeClose, message, tabs }) {
   // Configure once at startup so :set pcre survives tab and mode changes.
   Vim.setOption('pcre', false);
 
@@ -36,15 +36,23 @@ export function defineVimFileCommands(Vim, { run, save, saveAs, isDirty, close, 
   const write = (cm, params) => { if (plain(params, 'write')) run(() => save()); };
   const writeQuit = (cm, params) => {
     if (!plain(params, params.commandName)) return;
-    run(async () => { if (await save()) await close(); });
+    run(writeClose ? () => writeClose() : async () => { if (await save()) await close(); });
   };
   const quit = (cm, params) => {
-    if (!bang(params) && isDirty()) { message(E37); return; }
-    run(() => close());
+    const force = bang(params);
+    if (!force && isDirty()) { message(E37); return; }
+    run(() => {
+      if (!force && isDirty()) { message(E37); return; }
+      return close();
+    });
   };
   const quitAll = (cm, params) => {
-    if (!bang(params) && tabs.anyDirty()) { message(E37); return; }
-    run(() => tabs.closeAll());
+    const force = bang(params);
+    if (!force && tabs.anyDirty()) { message(E37); return; }
+    run(() => {
+      if (!force && tabs.anyDirty()) { message(E37); return; }
+      return tabs.closeAll();
+    });
   };
   // Counts are tab positions for gt and :tabnext, and steps back for gT and :tabprevious.
   const next = (repeat) => (repeat ? tabs.go(repeat) : tabs.step(1));

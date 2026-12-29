@@ -6,7 +6,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
-use std::{fs::File, io::Read};
+use std::io::Read;
 use tauri::Manager;
 
 pub(crate) const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
@@ -37,7 +37,14 @@ fn load(
     reference: &str,
 ) -> Result<Image, String> {
     let path = resolve_scoped_file(documents, document, reference, false, EXTENSIONS)?;
-    let file = File::open(path).map_err(|error| error.to_string())?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    let file = options.open(path).map_err(|error| error.to_string())?;
     let metadata = file.metadata().map_err(|error| error.to_string())?;
     if !metadata.is_file() {
         return Err("Choose a regular image file.".into());
@@ -76,7 +83,7 @@ pub async fn load_note_image(
 mod tests {
     use super::*;
     use crate::workspace::Root;
-    use std::fs;
+    use std::fs::{self, File};
 
     #[test]
     fn images_are_scoped_and_loaded_as_exact_bytes_with_size_and_format_checks() {

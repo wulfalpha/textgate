@@ -123,19 +123,20 @@ pub(crate) fn scan(
                     return Err("Not a regular file.".into());
                 }
                 let mut bytes = Vec::new();
-                file.take((FILE_LIMIT + 1).min(TOTAL_LIMIT.saturating_sub(used) + 1) as u64)
+                file.take((FILE_LIMIT + 1) as u64)
                     .read_to_end(&mut bytes)
                     .map_err(|e| e.to_string())?;
                 if !root.contains(&path) {
                     return Err("File moved outside the workspace during scanning.".into());
                 }
-                used += bytes.len();
-                if used > TOTAL_LIMIT {
-                    return Err("Scan stopped at 64 MiB; results are incomplete.".into());
-                }
                 if bytes.len() > FILE_LIMIT {
                     return Err("File exceeds 4 MiB; skipped.".into());
                 }
+                if used + bytes.len() > TOTAL_LIMIT {
+                    used = TOTAL_LIMIT + 1;
+                    return Err("Scan stopped at 64 MiB; results are incomplete.".into());
+                }
+                used += bytes.len();
                 String::from_utf8(bytes)
                     .map(|text| normalized(&text))
                     .map_err(|_| "Not valid UTF-8; skipped without modifying the file.".into())

@@ -203,3 +203,16 @@ fn symlink_aliases_count_once_and_outside_or_linked_folders_are_not_scanned() {
         1
     );
 }
+
+#[test]
+fn node_modules_is_excluded_from_backlinks_inventory() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("Target.md"), "# Target").unwrap();
+    fs::create_dir_all(dir.path().join("node_modules/pkg")).unwrap();
+    fs::write(dir.path().join("node_modules/pkg/README.md"), "[[Target]]").unwrap();
+    fs::write(dir.path().join("Note.md"), "[[Target]]").unwrap();
+    let (docs, target) = setup(dir.path(), "Target.md");
+    let result = Index::default().query(&docs, target, vec![]).unwrap();
+    assert_eq!(result.entries.len(), 1);
+    assert_eq!(result.scanned, 2);
+}

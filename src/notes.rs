@@ -69,7 +69,7 @@ pub(crate) fn find_id(root: &Root, id: &str) -> io::Result<Vec<PathBuf>> {
             let entry = entry?;
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            if name.starts_with('.') {
+            if name.starts_with('.') || name == "node_modules" {
                 continue;
             }
             let kind = entry.file_type()?;
