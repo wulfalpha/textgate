@@ -29,6 +29,7 @@ push a matching tag such as `v0.2.0`, check the draft release's packages, then p
 | [v0.2.4](releases/0.2.4-checklist.md) | 13 |
 | [v0.2.5](releases/0.2.5-checklist.md) | 1 |
 | [v0.2.6](releases/0.2.6-checklist.md) | 8 |
+| [v0.2.7](releases/0.2.7-checklist.md) | 9 |
 
 ## Template for the next release
 
