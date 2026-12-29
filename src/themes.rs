@@ -121,7 +121,18 @@ fn load(root: &Path, selection: Option<String>) -> Result<ThemeState, String> {
         Err(e) => return Err(e),
     };
     if selection.is_some() {
-        fs::write(preference, &selected).map_err(|e| e.to_string())?;
+        let mut temp = tempfile::Builder::new()
+            .prefix(".theme-")
+            .tempfile_in(root)
+            .map_err(|e| e.to_string())?;
+        temp.write_all(selected.as_bytes())
+            .map_err(|e| e.to_string())?;
+        temp.as_file().sync_all().map_err(|e| e.to_string())?;
+        temp.persist(&preference).map_err(|e| e.error.to_string())?;
+        #[cfg(unix)]
+        if let Ok(dir) = fs::File::open(root) {
+            let _ = dir.sync_all();
+        }
     }
     Ok(ThemeState {
         directory: directory.to_string_lossy().into_owned(),

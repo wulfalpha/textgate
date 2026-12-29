@@ -196,6 +196,10 @@ impl Documents {
         self.granted.lock().unwrap().remove(&normalize(path));
     }
 
+    pub fn remember_grant(&self, path: &Path) {
+        self.remember(path);
+    }
+
     // A file a tab has opened or saved stays allowed, so closing the folder it
     // came from does not stop that tab from saving.
     pub(super) fn remember(&self, path: &Path) {
@@ -291,7 +295,7 @@ impl Documents {
     }
 
     pub(super) fn target(&self, path: &Path) -> Result<PathBuf, SaveError> {
-        let inside = || self.root().is_some_and(|root| root.contains(path));
+        let inside = || self.root().is_some_and(|root| root.contains_visible(path));
         if !path.is_absolute() || !(self.chosen(path) || inside()) {
             return Err(failure(
                 "Choose the file through Open, Save As, or a native file-open request first.",
@@ -402,8 +406,14 @@ impl Documents {
         };
         let expected = match (stored, mode) {
             (Some(bytes), _) => bytes,
-            // A Save As onto another file checks it is still what was observed now.
-            (None, SaveMode::Replace) => snapshot(&target)?,
+            // Save As onto an unopened destination must come from an explicit
+            // native dialog grant, never solely from workspace membership.
+            (None, SaveMode::Replace) if self.chosen(path) => snapshot(&target)?,
+            (None, SaveMode::Replace) => {
+                return Err(failure(
+                    "Choose the destination through Save As before replacing it.",
+                ));
+            }
             (None, _) => return Err(failure("Open the document again before saving.")),
         };
         match save_observed(&target, contents, expected.as_deref()) {

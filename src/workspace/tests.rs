@@ -300,3 +300,18 @@ fn renaming_onto_a_distinct_hard_link_refuses_instead_of_no_oping() {
     assert!(err.contains("already exists"), "{err}");
     assert!(a.exists() && b.exists());
 }
+
+#[test]
+fn hidden_entries_inside_workspace_cannot_be_renamed_or_trashed() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let env_file = repo.join(".env");
+    fs::write(&env_file, "x").unwrap();
+    let root = Root::new(&repo).unwrap();
+    let documents = Documents::default();
+    assert!(rename(&documents, &root, &env_file, "visible.md").is_err());
+    assert!(trash_entry_in(&documents, &root, &env_file).is_err());
+    assert!(trash_entry_in(&documents, &root, &repo.join(".git")).is_err());
+    assert!(env_file.exists() && repo.join(".git").is_dir());
+}

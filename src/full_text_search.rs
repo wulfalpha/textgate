@@ -46,39 +46,83 @@ fn matching_lines(
     document: Option<DocumentId>,
     result: &mut Results,
 ) -> bool {
+    let ascii_query = query.is_ascii();
+    let query_bytes = query.as_bytes();
+    let mut lower = String::new();
+    let mut boundaries = Vec::new();
     let mut offset = 0;
     for (number, line) in text.split('\n').enumerate() {
-        let mut lower = String::new();
-        let mut boundaries = Vec::new();
+        if ascii_query && line.is_ascii() {
+            let bytes = line.as_bytes();
+            if bytes.len() >= query_bytes.len() {
+                let mut i = 0;
+                while i + query_bytes.len() <= bytes.len() {
+                    if bytes[i..i + query_bytes.len()].eq_ignore_ascii_case(query_bytes) {
+                        if result.entries.len() == RESULT_LIMIT {
+                            return false;
+                        }
+                        let left = i.saturating_sub(60);
+                        let right = (i + query_bytes.len() + 60).min(bytes.len());
+                        result.entries.push(Entry {
+                            path: path.to_string_lossy().into_owned(),
+                            label: label.to_owned(),
+                            document,
+                            line: number + 1,
+                            from: offset + i,
+                            to: offset + i + query_bytes.len(),
+                            context_from: offset + left,
+                            context: line[left..right].to_owned(),
+                        });
+                        i += query_bytes.len();
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            offset += line.len() + 1;
+            continue;
+        }
+        lower.clear();
         let mut units = 0;
-        for (byte, ch) in line.char_indices() {
-            boundaries.push((lower.len(), byte, units));
+        for ch in line.chars() {
             lower.extend(ch.to_lowercase());
             units += ch.len_utf16();
         }
-        boundaries.push((lower.len(), line.len(), units));
-        for (start, _) in lower.match_indices(query) {
-            let Ok(a) = boundaries.binary_search_by_key(&start, |b| b.0) else {
-                continue;
-            };
-            let Ok(b) = boundaries.binary_search_by_key(&(start + query.len()), |b| b.0) else {
-                continue;
-            };
-            if result.entries.len() == RESULT_LIMIT {
-                return false;
+        if lower.contains(query) {
+            boundaries.clear();
+            let mut folded_len = 0;
+            let mut cur_units = 0;
+            for (byte, ch) in line.char_indices() {
+                boundaries.push((folded_len, byte, cur_units));
+                for c in ch.to_lowercase() {
+                    folded_len += c.len_utf8();
+                }
+                cur_units += ch.len_utf16();
             }
-            let left = a.saturating_sub(60);
-            let right = (b + 60).min(boundaries.len() - 1);
-            result.entries.push(Entry {
-                path: path.to_string_lossy().into_owned(),
-                label: label.to_owned(),
-                document,
-                line: number + 1,
-                from: offset + boundaries[a].2,
-                to: offset + boundaries[b].2,
-                context_from: offset + boundaries[left].2,
-                context: line[boundaries[left].1..boundaries[right].1].to_owned(),
-            });
+            boundaries.push((folded_len, line.len(), cur_units));
+            for (start, _) in lower.match_indices(query) {
+                let Ok(a) = boundaries.binary_search_by_key(&start, |b| b.0) else {
+                    continue;
+                };
+                let Ok(b) = boundaries.binary_search_by_key(&(start + query.len()), |b| b.0) else {
+                    continue;
+                };
+                if result.entries.len() == RESULT_LIMIT {
+                    return false;
+                }
+                let left = a.saturating_sub(60);
+                let right = (b + 60).min(boundaries.len() - 1);
+                result.entries.push(Entry {
+                    path: path.to_string_lossy().into_owned(),
+                    label: label.to_owned(),
+                    document,
+                    line: number + 1,
+                    from: offset + boundaries[a].2,
+                    to: offset + boundaries[b].2,
+                    context_from: offset + boundaries[left].2,
+                    context: line[boundaries[left].1..boundaries[right].1].to_owned(),
+                });
+            }
         }
         offset += units + 1;
     }

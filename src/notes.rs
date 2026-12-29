@@ -2,7 +2,7 @@
 //! Title.md`), and finding a note anywhere in the workspace by that ID.
 use crate::documents::Documents;
 use crate::workspace::{EXTENSIONS, Root, checked_name, file_name};
-use std::{fs, io, io::Write, path::PathBuf};
+use std::{collections::HashSet, fs, io, io::Write, path::PathBuf};
 use tauri::Manager;
 
 /// New note IDs: `YYYYMMDDHHMM` in local time.
@@ -112,6 +112,40 @@ pub(crate) fn resolve_id(root: &Root, id: &str) -> Result<PathBuf, String> {
     }
 }
 
+// Collects which candidate IDs are already present anywhere in the workspace
+// in one directory walk instead of scanning once per candidate.
+fn existing_ids(root: &Root, candidates: &[String]) -> io::Result<HashSet<String>> {
+    let mut taken = HashSet::new();
+    let mut folders = vec![root.watch_path().to_path_buf()];
+    let mut seen = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            seen += 1;
+            if seen > SEARCH_LIMIT {
+                return Err(io::Error::other(
+                    "The open folder is too large to search for note IDs.",
+                ));
+            }
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                folders.push(entry.path());
+            } else if let Some(id) = candidates.iter().find(|id| names_id(name, id)) {
+                let path = entry.path();
+                if kind.is_file() || (root.contains(&path) && path.is_file()) {
+                    taken.insert(id.clone());
+                }
+            }
+        }
+    }
+    Ok(taken)
+}
+
 // Creates `ID Title.md` (or `ID.md`) in the workspace folder, using the first
 // candidate ID no note already carries. Never replaces a file.
 pub(crate) fn create(root: &Root, title: &str, ids: &[String]) -> Result<PathBuf, String> {
@@ -127,11 +161,9 @@ pub(crate) fn create(root: &Root, title: &str, ids: &[String]) -> Result<PathBuf
     if ids.is_empty() || ids.iter().any(|id| !is_id(id, &(ID_LENGTH..=ID_LENGTH))) {
         return Err("Note IDs must be 12 digits.".into());
     }
+    let taken = existing_ids(root, ids).map_err(|error| error.to_string())?;
     for id in ids {
-        if !find_id(root, id)
-            .map_err(|error| error.to_string())?
-            .is_empty()
-        {
+        if taken.contains(id) {
             continue;
         }
         let name = if title.is_empty() {

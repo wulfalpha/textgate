@@ -7,7 +7,8 @@ use crate::documents::{DocumentId, Documents};
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Ordering,
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Component, Path, PathBuf},
 };
 use tauri::Manager;
@@ -54,10 +55,31 @@ impl Root {
         real.is_ok_and(|real| real.starts_with(&self.real))
     }
 
+    /// Inside the root and without any hidden (dot-prefixed) segment relative
+    /// to the root, so workspace membership never grants `.git/` or `.env`.
+    pub fn contains_visible(&self, path: &Path) -> bool {
+        if !self.contains(path) {
+            return false;
+        }
+        let real = fs::canonicalize(path).or_else(|_| {
+            let (parent, name) = (path.parent(), path.file_name());
+            match parent.zip(name) {
+                Some((parent, name)) => fs::canonicalize(parent).map(|dir| dir.join(name)),
+                None => Err(io::ErrorKind::NotFound.into()),
+            }
+        });
+        real.is_ok_and(|real| {
+            real.strip_prefix(&self.real).is_ok_and(|rel| {
+                !rel.components()
+                    .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
+            })
+        })
+    }
+
     // An entry inside the workspace that may be renamed or trashed: it exists
-    // (a broken link counts) and is not the workspace folder itself.
+    // (a broken link counts), is visible, and is not the workspace folder itself.
     fn entry(&self, path: &Path) -> Result<(), String> {
-        if !self.contains(path) || fs::symlink_metadata(path).is_err() {
+        if !self.contains_visible(path) || fs::symlink_metadata(path).is_err() {
             return Err("That item is not in the open folder any more. Refresh the list.".into());
         }
         if fs::canonicalize(path).is_ok_and(|real| real == self.real) {
@@ -68,6 +90,12 @@ impl Root {
 }
 
 pub(crate) fn relative_label(root: &Root, path: &Path) -> String {
+    if let Ok(rel) = path
+        .strip_prefix(root.link_base())
+        .or_else(|_| path.strip_prefix(root.watch_path()))
+    {
+        return rel.to_string_lossy().replace('\\', "/");
+    }
     let real = fs::canonicalize(path)
         .or_else(|_| {
             path.parent()
@@ -76,13 +104,8 @@ pub(crate) fn relative_label(root: &Root, path: &Path) -> String {
                 .and_then(|(parent, name)| fs::canonicalize(parent).map(|p| p.join(name)))
         })
         .ok();
-    path.strip_prefix(root.link_base())
-        .ok()
-        .or_else(|| path.strip_prefix(root.watch_path()).ok())
-        .or_else(|| {
-            real.as_deref()
-                .and_then(|p| p.strip_prefix(root.watch_path()).ok())
-        })
+    real.as_deref()
+        .and_then(|p| p.strip_prefix(root.watch_path()).ok())
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/")
@@ -433,13 +456,24 @@ fn stored_at(app: &tauri::AppHandle) -> Option<PathBuf> {
 fn store(file: &Path, folder: Option<&Path>) -> io::Result<()> {
     match folder {
         Some(folder) => {
-            if let Some(parent) = file.parent() {
-                fs::create_dir_all(parent)?;
-            }
+            let parent = file
+                .parent()
+                .ok_or_else(|| io::Error::other("No config directory."))?;
+            fs::create_dir_all(parent)?;
             let text = folder
                 .to_str()
                 .ok_or_else(|| io::Error::other("The folder path is not valid Unicode."))?;
-            fs::write(file, text)
+            let mut temp = tempfile::Builder::new()
+                .prefix(".workspace-")
+                .tempfile_in(parent)?;
+            temp.write_all(text.as_bytes())?;
+            temp.as_file().sync_all()?;
+            temp.persist(file).map_err(|error| error.error)?;
+            #[cfg(unix)]
+            if let Ok(dir) = fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
+            Ok(())
         }
         None => match fs::remove_file(file) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -521,7 +555,7 @@ pub async fn list_folder(app: tauri::AppHandle, path: PathBuf) -> Result<Listing
             .state::<Documents>()
             .root()
             .ok_or("No folder is open.")?;
-        if !root.contains(&path) {
+        if !root.contains_visible(&path) {
             return Err("That folder is outside the open folder.".into());
         }
         list(&root, &path, LIMIT).map_err(|error| error.to_string())

@@ -1,11 +1,16 @@
 //! Shared read-only workspace source scan for search and link health.
 use crate::{
-    backlinks::Inventory,
+    backlinks::{self, FileStamp, Inventory},
     documents::{DocumentId, Documents},
     workspace::{self, Root},
 };
 use serde::Deserialize;
-use std::{collections::BTreeMap, fs, io::Read, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 const FILE_LIMIT: usize = 4 * 1024 * 1024;
 const TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 #[derive(Deserialize)]
@@ -41,6 +46,24 @@ pub(crate) fn scan(
     buffers: Vec<OpenBuffer>,
     inventory: &Inventory,
     mut visit: impl FnMut(Source) -> bool,
+) -> Result<Scan, String> {
+    scan_with_cache(
+        documents,
+        root,
+        buffers,
+        inventory,
+        |_, _| None::<((), usize)>,
+        |source, _, _| visit(source),
+    )
+}
+
+pub(crate) fn scan_with_cache<C>(
+    documents: &Documents,
+    root: &Root,
+    buffers: Vec<OpenBuffer>,
+    inventory: &Inventory,
+    mut lookup: impl FnMut(&Path, FileStamp) -> Option<(C, usize)>,
+    mut visit: impl FnMut(Source, Option<FileStamp>, Option<C>) -> bool,
 ) -> Result<Scan, String> {
     let mut result = Scan {
         warnings: inventory.warnings.clone(),
@@ -93,21 +116,30 @@ pub(crate) fn scan(
     let mut paths = inventory.paths.clone();
     paths.extend(overlays.keys().cloned());
     for path in paths {
-        let (source, document, text) = if let Some((source, document, contents)) =
+        let (source, document, text, stamp, cached) = if let Some((source, document, contents)) =
             overlays.remove(&path)
         {
             // Editor contents already have normalized newlines and no encoding BOM.
-            (source, Some(document), contents)
+            (source, Some(document), contents, None, None)
         } else {
-            let read = (|| -> Result<String, String> {
+            let read = (|| -> Result<(String, Option<FileStamp>, Option<C>), String> {
                 if !root.contains(&path) {
                     return Err("File moved outside the workspace.".into());
                 }
-                if !fs::symlink_metadata(&path)
-                    .map_err(|e| e.to_string())?
-                    .is_file()
-                {
+                let meta = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+                if !meta.is_file() {
                     return Err("File changed or is not a regular file. Refresh the view.".into());
+                }
+                let stamp = backlinks::file_stamp(&meta);
+                if let Some(stamp) = stamp
+                    && let Some((hit, len)) = lookup(&path, stamp)
+                {
+                    if used + len > TOTAL_LIMIT {
+                        used = TOTAL_LIMIT + 1;
+                        return Err("Scan stopped at 64 MiB; results are incomplete.".into());
+                    }
+                    used += len;
+                    return Ok((String::new(), Some(stamp), Some(hit)));
                 }
                 let mut options = fs::OpenOptions::new();
                 options.read(true);
@@ -119,9 +151,11 @@ pub(crate) fn scan(
                     options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
                 }
                 let file = options.open(&path).map_err(|e| e.to_string())?;
-                if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+                let file_meta = file.metadata().map_err(|e| e.to_string())?;
+                if !file_meta.is_file() {
                     return Err("Not a regular file.".into());
                 }
+                let stamp = backlinks::file_stamp(&file_meta);
                 let mut bytes = Vec::new();
                 file.take((FILE_LIMIT + 1) as u64)
                     .read_to_end(&mut bytes)
@@ -137,12 +171,15 @@ pub(crate) fn scan(
                     return Err("Scan stopped at 64 MiB; results are incomplete.".into());
                 }
                 used += bytes.len();
-                String::from_utf8(bytes)
+                let text = String::from_utf8(bytes)
                     .map(|text| normalized(&text))
-                    .map_err(|_| "Not valid UTF-8; skipped without modifying the file.".into())
+                    .map_err(|_| {
+                        "Not valid UTF-8; skipped without modifying the file.".to_owned()
+                    })?;
+                Ok((text, stamp, None))
             })();
             match read {
-                Ok(text) => (path.clone(), None, text),
+                Ok((text, stamp, cached)) => (path.clone(), None, text, stamp, cached),
                 Err(error) => {
                     warn(
                         &mut result,
@@ -157,11 +194,15 @@ pub(crate) fn scan(
             }
         };
         result.scanned += 1;
-        if !visit(Source {
-            path: source,
-            document,
-            text,
-        }) {
+        if !visit(
+            Source {
+                path: source,
+                document,
+                text,
+            },
+            stamp,
+            cached,
+        ) {
             result.stopped = true;
             break;
         }

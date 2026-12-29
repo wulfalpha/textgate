@@ -4,13 +4,96 @@ use crate::workspace::Root;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
+pub(crate) enum ResolveError {
+    Missing(String),
+    Other(String),
+}
+
+impl ResolveError {
+    pub(crate) fn into_message(self) -> String {
+        match self {
+            Self::Missing(message) | Self::Other(message) => message,
+        }
+    }
+}
+
 pub(crate) fn resolve(
     documents: &Documents,
     document: Option<DocumentId>,
     link: &str,
     wiki: bool,
 ) -> Result<PathBuf, String> {
-    resolve_scoped_file(documents, document, link, wiki, &["md", "markdown", "txt"])
+    resolve_checked(documents, document, link, wiki).map_err(ResolveError::into_message)
+}
+
+pub(crate) fn resolve_checked(
+    documents: &Documents,
+    document: Option<DocumentId>,
+    link: &str,
+    wiki: bool,
+) -> Result<PathBuf, ResolveError> {
+    if link.is_empty()
+        || link.len() > 4096
+        || link.contains(['\\', ':', '\0'])
+        || Path::new(link).is_absolute()
+    {
+        return Err(ResolveError::Other("Use a relative file path.".into()));
+    }
+    let root = documents.root();
+    let original = match document {
+        Some(id) => documents
+            .document_path(id)
+            .map_err(|_| ResolveError::Other("The source tab is no longer open.".into()))?,
+        None => None,
+    };
+    // ID links always require workspace-wide uniqueness, even if a filename
+    // beside the source happens to match. Explicit paths/extensions opt out.
+    if wiki && let Some(id) = crate::notes::link_id(link) {
+        let root = root.as_ref().ok_or_else(|| {
+            ResolveError::Other("Open a folder before following note ID links.".into())
+        })?;
+        return match crate::notes::find_id(root, id) {
+            Ok(mut found) => match found.len() {
+                0 => Err(ResolveError::Missing(format!(
+                    "No note with ID {id} was found. No file was created."
+                ))),
+                1 => Ok(found.remove(0)),
+                _ => {
+                    let names: Vec<_> = found
+                        .iter()
+                        .filter_map(|path| path.strip_prefix(root.watch_path()).ok())
+                        .map(|path| path.to_string_lossy().into_owned())
+                        .collect();
+                    Err(ResolveError::Other(format!(
+                        "{} notes share the ID {id}: {}. Rename one so each ID is unique.",
+                        found.len(),
+                        names.join(", ")
+                    )))
+                }
+            },
+            Err(error) => Err(ResolveError::Other(error.to_string())),
+        };
+    }
+    let candidates = candidates(
+        root.as_ref(),
+        original.as_deref(),
+        link,
+        wiki,
+        &["md", "markdown", "txt"],
+    )
+    .map_err(ResolveError::Other)?;
+    resolve_candidates(documents, root.as_ref(), candidates).map_err(|error| match error {
+        LookupError::Blocked => ResolveError::Other(
+            "This file is outside the open folder. Choose its folder with Open Folder first."
+                .into(),
+        ),
+        LookupError::Missing => {
+            ResolveError::Missing("Linked file not found. No file was created.".into())
+        }
+        LookupError::Unavailable(message) => {
+            ResolveError::Other(format!("Linked file could not be checked: {message}"))
+        }
+    })
 }
 
 pub(crate) fn resolve_scoped_file(

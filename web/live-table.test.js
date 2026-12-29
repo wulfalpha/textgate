@@ -346,3 +346,20 @@ test('inline formatting and Ctrl+B/I act on the active Live table cell, never th
   const bounds = cellRange(view, root, cell);
   assert.equal(view.state.sliceDoc(bounds.from, bounds.to), '[two](https://example.org)');
 });
+
+test('tables inside blockquotes edit in place and vit on header-only tables clears Vim keyBuffer', async t => {
+  const quoted = 'Start\n\n> | Name | Value |\n> | --- | --- |\n> | alpha | beta |\n\nEnd';
+  const view = await make(t, quoted);
+  const input = click(view, 2);
+  assert.ok(input);
+  assert.equal(input.value, 'alpha');
+  change(input, 'gamma');
+  assert.equal(view.state.doc.toString(), quoted.replace('alpha', 'gamma'));
+
+  const headerOnly = 'Start\n\n| Name | Value |\n| --- | --- |\n\nEnd';
+  const vimView = await make(t, headerOnly, true);
+  click(vimView, 0);
+  const inner = EditorView.findFromDOM(vimView.dom.querySelector('th .cm-content'));
+  vimKeys(inner, 'v', 'i', 't');
+  assert.deepEqual(getCM(inner).state.vim.inputState.keyBuffer, []);
+});

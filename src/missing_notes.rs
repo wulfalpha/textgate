@@ -40,17 +40,10 @@ fn prepare(
     }
     // Validate the navigation result again, rather than accepting a frontend
     // assertion that a path is missing.
-    match note_links::resolve(documents, document, link, wiki) {
+    match note_links::resolve_checked(documents, document, link, wiki) {
         Ok(_) => return Err("The linked note already exists. Follow the link again.".into()),
-        Err(error) => {
-            let missing_id = wiki
-                && notes::link_id(link).is_some_and(|id| {
-                    error == format!("No note with ID {id} was found. No file was created.")
-                });
-            if error != "Linked file not found. No file was created." && !missing_id {
-                return Err(error);
-            }
-        }
+        Err(note_links::ResolveError::Missing(_)) => {}
+        Err(note_links::ResolveError::Other(error)) => return Err(error),
     }
     let original = document
         .map(|id| documents.document_path(id))

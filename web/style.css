@@ -119,7 +119,12 @@ dialog { background: var(--tg-surface); }
 .cm-editor .tok-emphasis { font-style: italic; }
 .cm-editor .tok-strikethrough { text-decoration: line-through; }
 .cm-editor .tok-invalid { color: var(--tg-error); }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete { border: 1px solid var(--tg-border); background: var(--tg-surface); color: var(--tg-text); border-radius: 6px; box-shadow: 0 8px 24px var(--tg-backdrop); overflow: hidden; }
+.cm-editor .cm-tooltip-autocomplete > ul { font-family: var(--tg-font-ui); font-size: 13px; max-height: 240px; }
+.cm-editor .cm-tooltip-autocomplete > ul > li { padding: 4px 10px; display: flex; justify-content: space-between; gap: 12px; }
+.cm-editor .cm-tooltip-autocomplete > ul > li .cm-completionDetail { color: var(--tg-muted); font-style: normal; margin-left: auto; }
 .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--tg-accent); color: var(--tg-on-accent); }
+.cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionDetail { color: var(--tg-on-accent); opacity: 0.85; }
 .cm-editor .cm-fat-cursor { background: var(--tg-accent); color: var(--tg-on-accent); }
 /* While the : prompt has focus, outline the block in the accent instead of the plugin's pink. */
 .cm-editor:not(.cm-focused) .cm-fat-cursor { outline: 2px solid var(--tg-accent) !important; outline-offset: -2px; }

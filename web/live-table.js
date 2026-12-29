@@ -10,17 +10,33 @@ export function cellRange(view, root, cell) {
   return bounds(view, root, cell);
 }
 
+function findTableRow(state, firstLine, index, number) {
+  let table = null;
+  syntaxTree(state).iterate({
+    from: firstLine.from, to: firstLine.to,
+    enter(ref) {
+      if (ref.name === 'Table' && state.doc.lineAt(ref.from).from === firstLine.from) {
+        table = ref.node;
+        return false;
+      }
+    },
+  });
+  if (!table) return null;
+  const want = index ? 'TableRow' : 'TableHeader';
+  for (let child = table.firstChild; child; child = child.nextSibling) {
+    if (child.name === want && state.doc.lineAt(child.from).number === number) return child;
+  }
+  return null;
+}
+
 function bounds(view, root, cell) {
   const { state } = view;
   const first = state.doc.lineAt(view.posAtDOM(root));
   const index = cell.parentElement.rowIndex;
   const number = first.number + index + (index ? 1 : 0);
   if (index < 0 || number > state.doc.lines) return;
-  const line = state.doc.line(number);
-  if (!line.text.trim()) return;
-  let row = syntaxTree(state).resolveInner(line.from + line.text.search(/\S/), 1);
-  while (row && row.name !== (index ? 'TableRow' : 'TableHeader')) row = row.parent;
-  if (!row || row.parent?.name !== 'Table' || state.doc.lineAt(row.parent.from).from !== first.from) return;
+  const row = findTableRow(state, first, index, number);
+  if (!row) return;
   return rowBounds(state, row, cell.cellIndex);
 }
 
@@ -60,7 +76,7 @@ export const tableSelections = ViewPlugin.fromClass(class {
       if (!view.contentDOM.contains(event.target) || event.target.closest('.cm-lp-cell')) return;
       const object = visualObject(view, event);
       if (!object) return;
-      const range = tableObject(view.state, view.state.selection.main.from, object);
+      const range = tableObject(view.state, view.state.selection.main.head, object);
       if (!range) return;
       event.preventDefault();
       event.stopPropagation();
@@ -336,6 +352,9 @@ function edit(view, root, cell, session, atEnd = false) {
         if (span) {
           finish();
           selectObject(view, span.from, span.to);
+        } else {
+          // Clear pending 'i'/'a' prefix so header-only tables don't jam Vim.
+          getCM(inner).state.vim.inputState.keyBuffer = [];
         }
       }
       return;
