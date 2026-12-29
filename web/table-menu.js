@@ -85,13 +85,28 @@ export function tableCommands(view, pos = view.state.selection.main.head, column
 // HTML excludes the Markdown separator row. Resolve the clicked row even
 // when the editor cursor is outside the rendered table.
 function widgetPosition(view, widget, cell) {
-  const doc = view.state.doc;
+  const { state } = view;
+  const doc = state.doc;
   const first = doc.lineAt(view.posAtDOM(widget));
   const index = cell.parentElement.rowIndex;
   const number = first.number + index + (index > 0 ? 1 : 0);
   if (index < 0 || number > doc.lines) return null;
-  const line = doc.line(number);
-  return line.from + line.text.search(/\S/);
+  let table = null;
+  syntaxTree(state).iterate({
+    from: first.from, to: first.to,
+    enter(ref) {
+      if (ref.name === 'Table' && doc.lineAt(ref.from).from === first.from) {
+        table = ref.node;
+        return false;
+      }
+    },
+  });
+  if (!table) return null;
+  const want = index > 0 ? 'TableRow' : 'TableHeader';
+  for (let child = table.firstChild; child; child = child.nextSibling) {
+    if (child.name === want && doc.lineAt(child.from).number === number) return child.from;
+  }
+  return null;
 }
 
 // posAtCoords snaps clicks in empty margins to the nearest text position.

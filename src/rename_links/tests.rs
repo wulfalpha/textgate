@@ -338,3 +338,98 @@ fn references_are_rewritten_once_and_unlocated_links_block_bulk_apply() {
     fs::write(&id, "").unwrap();
     assert!(prepare(&docs, &id, "Different.md", checkpoint(vec![]), None).is_err());
 }
+
+#[test]
+fn table_wiki_links_escape_added_pipes_and_preserve_existing_table_aliases() {
+    let dir = tempfile::tempdir().unwrap();
+    let docs = setup(dir.path());
+    let old = dir.path().join("Release v1.2.md");
+    fs::write(&old, "# Release\n").unwrap();
+    let source = dir.path().join("source.md");
+    let text = "| First | Second |\n| --- | --- |\n| [[Release v1.2]] | a\\|b [[Release v1.2\\|Notes]] |\n";
+    fs::write(&source, text).unwrap();
+    let cp = checkpoint(vec![]);
+    let mut plan = prepare(&docs, &old, "Release v1.3", cp.clone(), None).unwrap();
+    let candidates = plan
+        .sources
+        .iter()
+        .map(|s| {
+            let mut found = Vec::new();
+            let needle = "Release v1.2";
+            let mut start = 0;
+            while let Some(pos) = s.text[start..].find(needle) {
+                let from = start + pos;
+                let to = from + needle.len();
+                found.push(Span {
+                    from: s.text[..from].encode_utf16().count(),
+                    to: s.text[..to].encode_utf16().count(),
+                    wiki: true,
+                    reference: false,
+                });
+                start = to;
+            }
+            Candidates {
+                key: s.key,
+                spans: found,
+            }
+        })
+        .collect();
+    let preview = finalize(&mut plan, &docs, candidates).unwrap();
+    assert!(preview.issues.is_empty(), "{:?}", preview.issues);
+    assert_eq!(preview.files.len(), 1);
+    let journal = dir.path().join("private/rename.json");
+    let session = dir.path().join("private/session.json");
+    begin(&plan, &docs, cp, true, &journal, &session).unwrap();
+    let result = step(&docs, &journal, &plan.token).unwrap();
+    assert!(result.error.is_none(), "{:?}", result.error);
+    assert_eq!(result.pending, 0);
+    assert_eq!(
+        fs::read_to_string(&source).unwrap(),
+        "| First | Second |\n| --- | --- |\n| [[Release%20v1.3\\|Release v1.2]] | a\\|b [[Release%20v1.3\\|Notes]] |\n"
+    );
+}
+
+#[test]
+fn cr_only_front_matter_is_excluded_by_rename_guards() {
+    let text = "---\rtitle: [[Old]]\r---\r[[Old]]\r";
+    let (allowed, excluded) = guards(text);
+    assert_eq!(allowed.len(), 1);
+    let fm_from = text.find("Old").unwrap();
+    let body_from = text.rfind("Old").unwrap();
+    let fm_span = Span {
+        from: text[..fm_from].encode_utf16().count(),
+        to: text[..fm_from + 3].encode_utf16().count(),
+        wiki: true,
+        reference: false,
+    };
+    let body_span = Span {
+        from: text[..body_from].encode_utf16().count(),
+        to: text[..body_from + 3].encode_utf16().count(),
+        wiki: true,
+        reference: false,
+    };
+    assert!(
+        allowed_span(
+            text,
+            &fm_span,
+            fm_from,
+            fm_from + 3,
+            "Old",
+            &allowed,
+            &excluded
+        )
+        .is_none()
+    );
+    assert_eq!(
+        allowed_span(
+            text,
+            &body_span,
+            body_from,
+            body_from + 3,
+            "Old",
+            &allowed,
+            &excluded
+        ),
+        Some(false)
+    );
+}

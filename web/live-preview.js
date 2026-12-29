@@ -148,8 +148,12 @@ export function buildLiveDecorations(state, render, ranges, layout = false) {
       return false;
     }
     if (name === 'Link') {
-      const [open, close] = node.getChildren('LinkMark');
-      if (!open || !close || doc.sliceString(open.from, open.to) !== '[') return;
+      const marks = node.getChildren('LinkMark');
+      const [open, close] = marks;
+      // Plain bracketed text like [TODO] or \[[Escaped]] parses as a bare Link
+      // with only `[` and `]` marks; only style real inline or reference links.
+      if (!open || !close || doc.sliceString(open.from, open.to) !== '[' ||
+          (marks.length < 3 && !node.getChild('URL') && !node.getChild('LinkLabel'))) return;
       mark(open.to, close.from, 'cm-lp-link');
       // An empty label would make the whole link invisible.
       if (!touches(from, to) && close.from > open.to) { hide(open.from, open.to); hide(close.from, to); }

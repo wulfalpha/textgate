@@ -15,7 +15,9 @@ let app;
 defineVimFileCommands(Vim, {
   run: (action) => app.run(action),
   save: () => app.save(), saveAs: () => app.saveAs(),
-  isDirty: () => app.dirty, close: () => app.close(), message: (text) => app.message(text),
+  isDirty: () => app.dirty, close: () => app.close(),
+  writeClose: () => app.writeClose ? app.writeClose() : app.save().then((ok) => ok && app.close()),
+  message: (text) => app.message(text),
   tabs: {
     step: (offset) => app.calls.push(`step ${offset}`), go: (position) => app.calls.push(`go ${position}`),
     add: () => app.calls.push('add'), anyDirty: () => app.anyDirty, closeAll: async () => { app.calls.push('closeAll'); },
@@ -169,4 +171,15 @@ test(':set pcre enables JavaScript regex captures', async () => {
     await ex('set nopcre');
     done();
   }
+});
+
+test(':q rechecks dirty state if edits arrive before the runner executes', async () => {
+  let queued;
+  const env = setup({ dirty: false });
+  app.run = (action) => { queued = action; };
+  await env.ex('q');
+  app.dirty = true;
+  await queued();
+  assert.deepEqual(env.calls, ['message: E37: No write since last change (add ! to override)']);
+  env.done();
 });

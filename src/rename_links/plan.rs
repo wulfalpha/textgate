@@ -327,9 +327,11 @@ pub(super) fn finalize(
             let Some(path) = backlinks::link_path(&url) else {
                 continue;
             };
-            if !allowed_span(&source.text, &span, from, to, &path, &allowed, &excluded) {
+            let Some(in_table) =
+                allowed_span(&source.text, &span, from, to, &path, &allowed, &excluded)
+            else {
                 continue;
-            }
+            };
             if span.wiki
                 && let Some(id) = notes::link_id(&path)
             {
@@ -353,16 +355,19 @@ pub(super) fn finalize(
             let parent = fs::canonicalize(source.path.parent().ok_or("No source folder.")?)
                 .map_err(|e| e.to_string())?;
             let mut replacement = relative(&parent, &projected(&plan.to)?)?;
-            if span.wiki
-                && Path::new(&path).extension().is_none()
-                && replacement.to_ascii_lowercase().ends_with(".md")
-            {
+            let had_extension = Path::new(&path)
+                .extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| EXTENSIONS.iter().any(|e| s.eq_ignore_ascii_case(e)));
+            if span.wiki && !had_extension && replacement.to_ascii_lowercase().ends_with(".md") {
                 replacement.truncate(replacement.len() - 3);
             }
             let hash = raw.find('#').unwrap_or(raw.len());
             let mut insert = encode(&replacement) + &raw[hash..];
-            if span.wiki && !source.text[to..].trim_start().starts_with('|') {
-                insert.push('|');
+            let after = source.text[to..].trim_start();
+            let has_alias = after.starts_with('|') || (in_table && after.starts_with(r"\|"));
+            if span.wiki && !has_alias {
+                insert.push_str(if in_table { r"\|" } else { "|" });
                 insert.push_str(raw);
             }
             if insert != raw {

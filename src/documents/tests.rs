@@ -643,3 +643,62 @@ fn preserves_permissions_and_rejects_readonly_files() {
         0o666 & !umask
     );
 }
+
+#[test]
+fn keep_refuses_when_opening_target_does_not_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.md");
+    let b = dir.path().join("b.md");
+    fs::write(&a, b"a").unwrap();
+    fs::write(&b, b"b").unwrap();
+    let documents = Documents::default();
+    documents.grant(&a);
+    documents.grant(&b);
+    let doc = documents.create();
+    documents.open(doc, &a).unwrap();
+    assert!(documents.keep(doc, &b).is_err());
+    assert_eq!(documents.document_path(doc).unwrap(), None);
+}
+
+#[test]
+fn workspace_blocks_hidden_dotfiles_and_ungranted_replace_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    fs::create_dir_all(root.join(".git/hooks")).unwrap();
+    let hook = root.join(".git/hooks/pre-commit");
+    let env_file = root.join(".env");
+    let note = root.join("note.md");
+    fs::write(&hook, b"#!/bin/sh").unwrap();
+    fs::write(&env_file, b"SECRET=1").unwrap();
+    fs::write(&note, b"original").unwrap();
+
+    let documents = Documents::default();
+    documents.set_root(Some(Root::new(&root).unwrap()));
+    let doc = documents.create();
+
+    // Hidden workspace entries cannot be opened or replaced via workspace membership.
+    assert!(documents.open(doc, &hook).is_err());
+    assert!(documents.open(doc, &env_file).is_err());
+    assert!(
+        documents
+            .save(doc, &hook, b"evil", SaveMode::Replace)
+            .is_err()
+    );
+
+    // Unopened workspace files cannot be overwritten via SaveMode::Replace without a native grant.
+    assert!(
+        documents
+            .save(doc, &note, b"clobber", SaveMode::Replace)
+            .is_err()
+    );
+    assert_eq!(fs::read(&note).unwrap(), b"original");
+
+    // Explicit native grant (Open / Save As dialog) still permits both.
+    documents.grant(&note);
+    documents
+        .save(doc, &note, b"confirmed", SaveMode::Replace)
+        .unwrap();
+    assert_eq!(fs::read(&note).unwrap(), b"confirmed");
+    documents.grant(&env_file);
+    assert_eq!(documents.open(doc, &env_file).unwrap(), b"SECRET=1");
+}

@@ -3,7 +3,7 @@
 use crate::{
     documents::{DocumentId, Documents},
     markdown, note_links, notes,
-    workspace::EXTENSIONS,
+    workspace::{EXTENSIONS, Root},
 };
 use comrak::{Arena, nodes::NodeValue, parse_document};
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::{Duration, SystemTime},
 };
 use tauri::Manager;
 
@@ -20,13 +21,30 @@ const ENTRY_LIMIT: usize = 100_000;
 const FILE_LIMIT: usize = 4 * 1024 * 1024;
 const TOTAL_LIMIT: usize = 64 * 1024 * 1024;
 const RESULT_LIMIT: usize = 2000;
+pub(crate) type FileStamp = (SystemTime, u64);
+
+pub(crate) fn file_stamp(meta: &fs::Metadata) -> Option<FileStamp> {
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+pub(crate) fn stamp_settled(stamp: FileStamp) -> bool {
+    SystemTime::now()
+        .duration_since(stamp.0)
+        .is_ok_and(|age| age >= Duration::from_secs(2))
+}
+
+struct CachedParsed {
+    stamp: Option<FileStamp>,
+    parsed: Arc<Parsed>,
+}
+
 #[derive(Default)]
 pub struct WorkspaceIndex(Mutex<Index>);
 struct Index {
     entry_limit: usize,
     root: Option<(PathBuf, PathBuf)>,
     revision: u64,
-    cache: HashMap<PathBuf, Arc<Parsed>>,
+    cache: HashMap<(PathBuf, bool), CachedParsed>,
 }
 impl Default for Index {
     fn default() -> Self {
@@ -227,7 +245,7 @@ pub(crate) fn inventory(root: &crate::workspace::Root, entry_limit: usize) -> In
                 warn(&mut warnings, "A non-Unicode filename was skipped.".into());
                 continue;
             };
-            if name.starts_with('.') {
+            if name.starts_with('.') || name == "node_modules" {
                 continue;
             }
             let path = entry.path();
@@ -289,16 +307,77 @@ pub(crate) fn outgoing(source: &str) -> Result<Vec<(String, bool)>, String> {
         .collect())
 }
 
-impl Index {
-    fn parsed(&mut self, path: &Path, text: String) -> Arc<Parsed> {
-        if let Some(old) = self.cache.get(path)
-            && old.text == text
-        {
-            return old.clone();
+impl WorkspaceIndex {
+    pub(crate) fn cached_by_stamp(
+        &self,
+        root: &Root,
+        path: &Path,
+        check_images: bool,
+        stamp: FileStamp,
+    ) -> Option<Arc<Parsed>> {
+        if !stamp_settled(stamp) {
+            return None;
         }
-        let parsed = Arc::new(parse(text));
-        self.cache.insert(path.to_path_buf(), parsed.clone());
+        let mut index = self.0.lock().unwrap();
+        index.sync_root(root);
+        index
+            .cache
+            .get(&(path.to_path_buf(), check_images))
+            .filter(|entry| entry.stamp == Some(stamp))
+            .map(|entry| entry.parsed.clone())
+    }
+
+    pub(crate) fn parse_cached(
+        &self,
+        root: &Root,
+        path: &Path,
+        check_images: bool,
+        text: String,
+        stamp: Option<FileStamp>,
+    ) -> Arc<Parsed> {
+        let mut index = self.0.lock().unwrap();
+        index.sync_root(root);
+        index.parsed_with(path, check_images, text, stamp)
+    }
+}
+
+impl Index {
+    fn sync_root(&mut self, root: &Root) {
+        let signature = (
+            root.link_base().to_path_buf(),
+            root.watch_path().to_path_buf(),
+        );
+        if self.root.as_ref() != Some(&signature) {
+            self.cache.clear();
+            self.root = Some(signature);
+        }
+    }
+    fn parsed_with(
+        &mut self,
+        path: &Path,
+        check_images: bool,
+        text: String,
+        stamp: Option<FileStamp>,
+    ) -> Arc<Parsed> {
+        let key = (path.to_path_buf(), check_images);
+        if let Some(old) = self.cache.get_mut(&key)
+            && old.parsed.text == text
+        {
+            old.stamp = stamp;
+            return old.parsed.clone();
+        }
+        let parsed = Arc::new(parse_links(text, check_images));
+        self.cache.insert(
+            key,
+            CachedParsed {
+                stamp,
+                parsed: parsed.clone(),
+            },
+        );
         parsed
+    }
+    fn parsed(&mut self, path: &Path, text: String) -> Arc<Parsed> {
+        self.parsed_with(path, false, text, None)
     }
     fn query(
         &mut self,
@@ -325,10 +404,7 @@ impl Index {
             root.link_base().to_path_buf(),
             root.watch_path().to_path_buf(),
         );
-        if self.root.as_ref() != Some(&signature) {
-            self.cache.clear();
-            self.root = Some(signature.clone());
-        }
+        self.sync_root(&root);
         self.revision += 1;
         let mut warnings = Vec::new();
         let mut overlays = HashMap::new();
@@ -397,24 +473,67 @@ impl Index {
                 );
                 break;
             }
-            let contents = (|| -> Result<String, String> {
-                let file = fs::File::open(path).map_err(|e| e.to_string())?;
+            let outcome = (|| -> Result<Arc<Parsed>, String> {
+                if !root.contains(path) {
+                    return Err("File moved outside the workspace.".into());
+                }
+                let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+                if !meta.is_file() {
+                    return Err("Not a regular file.".into());
+                }
+                let stamp = file_stamp(&meta);
+                if let Some(stamp) = stamp
+                    && stamp_settled(stamp)
+                    && let Some(cached) = self.cache.get(&(path.clone(), false))
+                    && cached.stamp == Some(stamp)
+                {
+                    let len = cached.parsed.text.len();
+                    if used + len > TOTAL_LIMIT {
+                        used = TOTAL_LIMIT + 1;
+                        return Err(
+                            "Backlink indexing size limit reached; results are incomplete.".into(),
+                        );
+                    }
+                    used += len;
+                    return Ok(cached.parsed.clone());
+                }
+                let mut options = fs::OpenOptions::new();
+                options.read(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+                }
+                let file = options.open(path).map_err(|e| e.to_string())?;
+                let file_meta = file.metadata().map_err(|e| e.to_string())?;
+                if !file_meta.is_file() {
+                    return Err("Not a regular file.".into());
+                }
+                let stamp = file_stamp(&file_meta);
                 let mut bytes = Vec::new();
                 file.take((FILE_LIMIT + 1) as u64)
                     .read_to_end(&mut bytes)
                     .map_err(|e| e.to_string())?;
-                used += bytes.len();
-                if bytes.len() > FILE_LIMIT || used > TOTAL_LIMIT {
+                if !root.contains(path) {
+                    return Err("File moved outside the workspace during indexing.".into());
+                }
+                if bytes.len() > FILE_LIMIT {
+                    return Err("File exceeds 4 MiB; skipped.".into());
+                }
+                if used + bytes.len() > TOTAL_LIMIT {
+                    used = TOTAL_LIMIT + 1;
                     return Err(
                         "Backlink indexing size limit reached; results are incomplete.".into(),
                     );
                 }
-                String::from_utf8(bytes)
-                    .map_err(|_| "Not valid UTF-8; skipped without modifying the file.".into())
+                used += bytes.len();
+                let text = String::from_utf8(bytes).map_err(|_| {
+                    "Not valid UTF-8; skipped without modifying the file.".to_owned()
+                })?;
+                Ok(self.parsed_with(path, false, normalized(&text), stamp))
             })();
-            match contents {
-                Ok(text) => {
-                    let parsed = self.parsed(path, normalized(&text));
+            match outcome {
+                Ok(parsed) => {
                     link_count += parsed.links.len();
                     records.insert(
                         path.clone(),
@@ -427,13 +546,16 @@ impl Index {
                 }
                 Err(error) => {
                     warn(&mut warnings, format!("{}: {error}", path.display()));
+                    if used > TOTAL_LIMIT {
+                        break;
+                    }
                 }
             }
             if used > TOTAL_LIMIT {
                 break;
             }
         }
-        self.cache.retain(|path, _| records.contains_key(path));
+        self.cache.retain(|(path, _), _| records.contains_key(path));
         if !inventory_complete {
             warn(
                 &mut warnings,

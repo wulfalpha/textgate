@@ -104,8 +104,11 @@ pub(super) fn guards(text: &str) -> DestinationGuards {
             .saturating_add(position.column.saturating_sub(1))
             .min(text.len())
     };
+    // comrak only recognizes LF/CRLF line endings for front matter and blocks.
+    // Parse an LF view while `starts` maps every line/column back to raw bytes.
+    let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
     let arena = comrak::Arena::new();
-    let root = comrak::parse_document(&arena, raw, &crate::markdown::options());
+    let root = comrak::parse_document(&arena, &normalized, &crate::markdown::options());
     let mut allowed = Vec::new();
     let mut excluded = Vec::new();
     for node in root.descendants() {
@@ -114,15 +117,21 @@ pub(super) fn guards(text: &str) -> DestinationGuards {
             offset(data.sourcepos.start),
             (offset(data.sourcepos.end) + 1).min(text.len()),
         );
+        let in_table = node.ancestors().any(|ancestor| {
+            matches!(
+                ancestor.data.borrow().value,
+                comrak::nodes::NodeValue::TableCell
+            )
+        });
         match &data.value {
             comrak::nodes::NodeValue::Link(link) => {
                 if let Some(path) = backlinks::link_path(&link.url) {
-                    allowed.push((range.0, range.1, path, false));
+                    allowed.push((range.0, range.1, path, false, in_table));
                 }
             }
             comrak::nodes::NodeValue::WikiLink(link) if !link.embed => {
                 if let Some(path) = backlinks::link_path(&link.url) {
-                    allowed.push((range.0, range.1, path, true));
+                    allowed.push((range.0, range.1, path, true, in_table));
                 }
             }
             comrak::nodes::NodeValue::Code(_)
@@ -144,16 +153,16 @@ pub(super) fn allowed_span(
     path: &str,
     allowed: &[LinkRange],
     excluded: &[ByteRange],
-) -> bool {
+) -> Option<bool> {
     if excluded
         .iter()
         .any(|&(start, end)| from < end && to > start)
     {
-        return false;
+        return None;
     }
     if span.reference {
-        if !allowed.iter().any(|(_, _, p, w)| !w && p == path) {
-            return false;
+        if !allowed.iter().any(|(_, _, p, w, _)| !w && p == path) {
+            return None;
         }
         let prefix = text[..from]
             .rsplit(['\n', '\r'])
@@ -162,7 +171,7 @@ pub(super) fn allowed_span(
             .trim_end()
             .trim_end_matches('<')
             .trim_end();
-        return prefix
+        let valid = prefix
             .rfind("]:")
             .is_some_and(|i| prefix[i + 2..].trim().is_empty())
             || (prefix.is_empty()
@@ -171,19 +180,31 @@ pub(super) fn allowed_span(
                     .trim_end_matches('<')
                     .trim_end()
                     .ends_with(":"));
+        return valid.then_some(false);
     }
-    if !allowed
-        .iter()
-        .any(|(start, end, p, w)| from >= *start && to <= *end && p == path && *w == span.wiki)
-    {
-        return false;
-    }
+    let matched = allowed.iter().find(|(start, end, p, w, in_table)| {
+        if p != path || *w != span.wiki {
+            return false;
+        }
+        if from >= *start && to <= *end {
+            return true;
+        }
+        // Table cells unescape `\|` before inline parsing in comrak, which can
+        // shift sourcepos left relative to raw bytes on the same table row.
+        if *in_table {
+            let line_start = text[..from].rfind(['\n', '\r']).map_or(0, |i| i + 1);
+            let line_end = text[to..].find(['\n', '\r']).map_or(text.len(), |i| to + i);
+            return *start >= line_start && *start <= line_end;
+        }
+        false
+    })?;
     let prefix = text[..from].trim_end();
-    if span.wiki {
+    let ok = if span.wiki {
         prefix.ends_with("[[")
     } else {
         prefix.ends_with('(') || prefix.ends_with('<')
-    }
+    };
+    ok.then_some(matched.4)
 }
 pub(super) fn encode(path: &str) -> String {
     let mut out = String::new();

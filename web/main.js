@@ -1,4 +1,4 @@
-import { activeCellEditor, cellPosition } from './live-table.js';
+import { activeCellEditor, cellPosition, cellRange, isCellFocused, toggleCellInline } from './live-table.js';
 import { setupTableMenu, tableCommands } from './table-menu.js';
 import { setupThemes } from './themes.js';
 import { appDialogOpen, setupMenus } from './menus.js';
@@ -38,11 +38,14 @@ import { setupSidebarWidth } from './sidebar-width.js';
 import { createActionRunner } from './action-runner.js';
 import { createSession } from './session.js';
 import { wikiLinks, noteLinkAt } from './note-links.js';
+import { createWikiAutocomplete } from './wiki-autocomplete.js';
+import { createImageDrop, setupNativeImageDrop } from './image-drop.js';
 import { createLinkFollower } from './link-follower.js';
 import { createNoteRename } from './note-rename.js';
 import { createWorkspacePanels } from './workspace-panels.js';
 import { createSidebar } from './sidebar.js';
 import { createWorkspaceActions } from './workspace-actions.js';
+import { createToolbar } from './toolbar.js';
 import { createDiskMonitor } from './disk-monitor.js';
 import { createDiskSync } from './disk-sync.js';
 import { encodeDocument, defaultFormat, lineEndingLabel, documentFormat, preserveDocumentFormat, sameDocumentFormat, normalizeLineEndings, snapshotDocument } from './document-format.js';
@@ -93,6 +96,29 @@ const numbersMode = new Compartment();
 const spellcheckMode = new Compartment();
 const lineEndingsMode = new Compartment();
 const liveMode = new Compartment();
+const wikiAutocomplete = createWikiAutocomplete({
+  search: async (query) => {
+    if (!isTauri() || !fileTree.root) return [];
+    const result = await invoke('search_workspace_notes', { workspace: fileTree.root.path, query });
+    return result.entries;
+  },
+});
+const imageDrop = createImageDrop({
+  isTauri,
+  run: (action) => run(action),
+  saveImage: async ({ data, name }) => invoke('save_note_image', {
+    document: await tabs.active.file.id(),
+    data,
+    name,
+  }),
+  onSaved: (items) => {
+    fileTree.refresh().catch(report);
+    $('status').textContent = items.length === 1
+      ? `Saved image ${items[0].relative}`
+      : `Saved ${items.length} images`;
+  },
+  onError: (message) => { $('status').textContent = message; },
+});
 const filters = [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }];
 const view = new EditorView({
   parent: $('editor'),
@@ -322,7 +348,8 @@ async function closeApprovedTab(tab) {
   const before = snapshotDocument(stateOf(tab));
   if (sessionRecovery && !await sessionRecovery.commit(() => captureSession(tab))) return false;
   if (!snapshotDocument(stateOf(tab)).eq(before)) {
-    sessionRecovery?.schedule();
+    // Re-include the edited tab in the durable checkpoint before prompting.
+    await sessionRecovery?.commit();
     return closeTab(tab);
   }
   discardTab(tab);
@@ -397,6 +424,8 @@ function extensions(initialFormat = defaultFormat) {
     // classHighlighter has no class for strikethrough.
     syntaxHighlighting(classHighlighter), syntaxHighlighting(tagHighlighter([{ tag: tags.strikethrough, class: 'tok-strikethrough' }])),
     markdown({ base: markdownLanguage, codeLanguages: fencedLanguage, extensions: [wikiLinks] }),
+    wikiAutocomplete,
+    imageDrop,
     liveMode.of(mode === 'live' ? livePreview({ render }) : []),
     keymap.of([indentWithTab,
       { key: 'Mod-b', run: (target) => { format.toggleInline(target, 'bold'); return true; } },
@@ -409,6 +438,7 @@ function extensions(initialFormat = defaultFormat) {
       if (update.docChanged) documentChanged();
       else if (update.startState.field(documentFormat) !== update.state.field(documentFormat)) refresh();
       if (update.docChanged || update.selectionSet) updateToolbar();
+      if (update.selectionSet || update.focusChanged) queueMicrotask(updateEditorStatus);
     })];
 }
 const run = createActionRunner({
@@ -585,7 +615,10 @@ function updateEditorStatus() {
 }
 // Capture before Vim can stop propagation, then read the resulting mode.
 for (const event of ['keydown', 'keyup', 'focusin', 'focusout']) {
-  view.dom.addEventListener(event, () => queueMicrotask(updateEditorStatus), true);
+  view.dom.addEventListener(event, () => queueMicrotask(() => {
+    updateEditorStatus();
+    if (event === 'focusin' || event === 'focusout') updateToolbar();
+  }), true);
 }
 $('quit').onclick = () => run(async () => {
   if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
@@ -602,6 +635,21 @@ defineVimFileCommands(Vim, {
     if (tabs.size > 1) { await closeApprovedTab(tabs.active); return; }
     if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
     await finishQuit(true);
+  },
+  // Bind :wq/:x to the tab that started saving and never discard edits typed
+  // while a Save or conflict dialog was open.
+  writeClose: async () => {
+    const target = tabs.active;
+    if (!await saveDocument(false, target) || !tabs.list.includes(target)) return;
+    if (dirty(target)) {
+      if (tabs.size > 1) { await closeTab(target); return; }
+      if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
+      await finishQuit(false);
+      return;
+    }
+    if (tabs.size > 1) { await closeApprovedTab(target); return; }
+    if (!isTauri()) { $('status').textContent = 'Close this browser tab to quit.'; return; }
+    await finishQuit(false);
   },
   message: (text) => { $('status').textContent = text; },
   // Vim is still handling the key when these run; switch tabs once it is done.
@@ -686,8 +734,20 @@ view.dom.addEventListener('click', (event) => {
   const anchor = event.target.closest('a');
   if (anchor) {
     event.preventDefault();
+    const href = anchor.getAttribute('href') ?? '';
+    const wiki = anchor.getAttribute('data-wikilink') === 'true';
+    const table = anchor.closest('.cm-lp-table');
+    const cell = table && anchor.closest('th, td');
+    if (table) {
+      const range = cell ? cellRange(view, table, cell) : null;
+      const peers = cell ? [...cell.querySelectorAll('a[data-wikilink="true"]')].filter((a) => a.getAttribute('href') === href) : [];
+      void run(() => followNoteLink(range
+        ? { href, wiki, range: { from: range.from, to: range.to }, occurrence: peers.indexOf(anchor), expectedCount: peers.length }
+        : { href, wiki, position: -1 }));
+      return;
+    }
     const position = view.posAtDOM(anchor);
-    void run(() => followNoteLink({ href: anchor.getAttribute('href') ?? '', wiki: anchor.getAttribute('data-wikilink') === 'true', position }));
+    void run(() => followNoteLink({ href, wiki, position }));
     return;
   }
   if (!(event.metaKey || event.ctrlKey)) return;
@@ -715,65 +775,16 @@ function setMode(next) {
   refresh();
   refreshPreview();
 }
-const commands = {
-  bold: () => format.toggleInline(view, 'bold'), italic: () => format.toggleInline(view, 'italic'),
-  strike: () => format.toggleInline(view, 'strike'), code: () => format.toggleInline(view, 'code'),
-  bulletList: () => format.toggleList(view, 'bullet'), orderedList: () => format.toggleList(view, 'ordered'),
-  taskList: () => format.toggleList(view, 'task'), blockquote: () => format.toggleQuote(view),
-  codeBlock: () => format.toggleCodeBlock(view), table: () => format.insertTable(view),
-  undo: () => undo(view), redo: () => redo(view),
-};
-function updateToolbar() {
-  const { active, heading } = format.activeFormats(view.state);
-  for (const button of document.querySelectorAll('[data-command]')) {
-    const command = button.dataset.command;
-    if (command === 'undo') button.disabled = !undoDepth(view.state);
-    else if (command === 'redo') button.disabled = !redoDepth(view.state);
-    else if (command !== 'table') setPressed(button, active.has(command));
-  }
-  $('block-type').value = heading ? String(heading) : 'paragraph';
-  setPressed($('edit-link'), active.has('link'));
-}
 // Only touch attributes that change: native menus observe these mutations.
 function setPressed(element, pressed) {
   if (element.getAttribute('aria-pressed') !== String(pressed)) element.setAttribute('aria-pressed', String(pressed));
 }
-for (const button of document.querySelectorAll('[data-command]')) {
-  button.addEventListener('mousedown', (event) => event.preventDefault());
-  button.onclick = () => { commands[button.dataset.command](); view.focus(); };
-}
-$('block-type').onchange = (event) => {
-  format.setHeading(view, event.target.value === 'paragraph' ? 0 : Number(event.target.value));
-  view.focus();
-};
+const toolbar = createToolbar({
+  document, view, format, undo, redo, undoDepth, redoDepth, isCellFocused, toggleCellInline, setPressed,
+});
+function updateToolbar() { toolbar?.update(); }
 $('mode-live').onclick = () => { setMode('live'); view.focus(); };
 $('mode-source').onclick = () => { setMode('source'); view.focus(); };
-$('edit-link').onclick = () => {
-  $('link-url').value = format.linkAt(view.state)?.href ?? '';
-  $('link-error').textContent = '';
-  $('link-dialog').showModal();
-  $('link-url').focus();
-};
-$('link-cancel').onclick = () => $('link-dialog').close();
-$('link-remove').onclick = () => {
-  format.removeLink(view);
-  $('link-dialog').close();
-  view.focus();
-};
-$('link-form').onsubmit = (event) => {
-  event.preventDefault();
-  const href = $('link-url').value.trim();
-  if (!href || /^\s*(javascript|vbscript|data):/i.test(href)) {
-    $('link-error').textContent = 'Enter a web address, mailto: link, #anchor, or relative path.';
-    return;
-  }
-  if (!format.applyLink(view, href)) {
-    $('link-error').textContent = 'This is a reference link; edit its definition in the document.';
-    return;
-  }
-  $('link-dialog').close();
-  view.focus();
-};
 setMode('live');
 updateToolbar();
 
@@ -787,8 +798,25 @@ async function restoreSession() {
 ({ backlinks, linkHealth } = createWorkspacePanels({ document, storage, window, view, tabs, stateOf, invoke, isTauri, run, fileTree,
   sidebarView, tabWithDocument, showTab, openFile }));
 
-// Native requests stay in Rust's queue while recovery is being restored.
-restoreSession().then(() => updateRenameWarning()).then(() => setupExternalOpen({ desktop: isTauri(), listen, invoke, run, report,
+// The folder from the last session, and the sidebar view last chosen.
+const storedSidebar = (() => { try { return storage?.getItem('textgate.sidebar.v2') ?? storage?.getItem('textgate.sidebar'); } catch { return null; } })();
+async function restoreSavedWorkspace() {
+  if (!isTauri()) {
+    $('files-empty').firstChild.textContent = 'Run the desktop app to browse folders.';
+    showSidebar(storedSidebar ?? 'outline');
+    return;
+  }
+  await run.enqueue(async () => {
+    if (workspaceActions.launched()) return;
+    const workspace = await invoke('workspace');
+    if (workspaceActions.launched()) return;
+    await setWorkspace(workspace);
+    if (!workspaceActions.launched()) showSidebar(storedSidebar ?? (workspace ? 'files' : 'outline'));
+  }, { silent: true });
+}
+
+// Native requests stay in Rust's queue while recovery and the saved workspace restore.
+restoreSession().then(() => restoreSavedWorkspace()).then(() => updateRenameWarning()).then(() => setupExternalOpen({ desktop: isTauri(), listen, invoke, run, report,
   openPath: openFile, openFolder: showLaunchedFolder,
 })).then(() => {
   if (!isTauri()) return;
@@ -800,18 +828,23 @@ restoreSession().then(() => updateRenameWarning()).then(() => setupExternalOpen(
   });
   diskMonitor.start();
 }).catch(report);
-// The folder from the last session, and the sidebar view last chosen.
-const storedSidebar = (() => { try { return storage?.getItem('textgate.sidebar.v2') ?? storage?.getItem('textgate.sidebar'); } catch { return null; } })();
-if (isTauri()) {
-  invoke('workspace').then(async (workspace) => {
-    if (workspaceActions.launched()) return;
-    await setWorkspace(workspace);
-    if (!workspaceActions.launched()) showSidebar(storedSidebar ?? (workspace ? 'files' : 'outline'));
-  }).catch(report);
-} else {
-  $('files-empty').firstChild.textContent = 'Run the desktop app to browse folders.';
-  showSidebar(storedSidebar ?? 'outline');
-}
+setupNativeImageDrop({
+  desktop: isTauri(),
+  listen,
+  view,
+  window,
+  run: (action) => run(action),
+  importDropped: async (token) => invoke('import_dropped_images', {
+    token,
+    document: await tabs.active.file.id(),
+  }),
+  onSaved: (items) => {
+    fileTree.refresh().catch(report);
+    $('status').textContent = items.length === 1
+      ? `Saved image ${items[0].relative}`
+      : `Saved ${items.length} images`;
+  },
+}).catch(report);
 setupSidebarWidth({ handle: $('sidebar-resize'), main: document.querySelector('main'), storage, window });
 setupThemes({ document, desktop: isTauri(), invoke });
 setupMenus({ document, desktop: isTauri(), onError: report }).then((menus) => { nativeMenus = menus; }).catch(report);

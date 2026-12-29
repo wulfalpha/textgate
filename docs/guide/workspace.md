@@ -62,7 +62,8 @@ Right-click (or press the menu key or Shift+F10) for:
 
 Nothing is ever replaced: creating or renaming onto an existing name is refused.
 Names must be valid on every platform (no `/ \ : * ? " < > |`, no leading or
-trailing dot). Choose **Files**, **Outline**, or **Backlinks** at the top of the sidebar or in
+trailing dot, and no reserved Windows device names). Choose **Files**,
+**Outline**, **Backlinks**, or **Link Health** at the top of the sidebar or in
 the View menu; **View → Sidebar** shows or hides it. Drag the sidebar's edge to
 resize it (or focus the edge and use the arrow keys; double-click resets it).
 Textgate watches visible folders and open files: clean tabs reload

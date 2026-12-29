@@ -20,7 +20,8 @@ export function askCommand(document, contextual = []) {
       controller.abort();
       if (dialog.open) dialog.close();
       const group = previous?.closest('#menubar details');
-      const target = group && !group.open ? group.querySelector('summary') : previous;
+      const target = group && !group.open ? group.querySelector('summary')
+        : previous?.isConnected ? previous : document.querySelector('#editor .cm-content');
       target?.focus({ preventScroll: true });
       resolve(id);
     }

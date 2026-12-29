@@ -39,6 +39,8 @@ const allowedTags = ['a', 'abbr', 'b', 'blockquote', 'br', 'cite', 'code', 'dd',
 const allowedAttributes = ['align', 'alt', 'checked', 'class', 'colspan', 'dir', 'disabled', 'height', 'href', 'id',
   'lang', 'open', 'rowspan', 'src', 'start', 'title', 'type', 'width', 'data-wikilink'];
 
+const allowedClass = /^(?:anchor|contains-task-list|task-list-item(?:-checkbox)?|footnotes|footnote-(?:ref|backref)|markdown-alert(?:-[a-z]+)?|language-[\w+-]+)$/;
+
 export function sanitize(html, purifier) {
   const fragment = purifier.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
@@ -48,8 +50,14 @@ export function sanitize(html, purifier) {
     // Prefix ids so document content can never shadow the app's own elements.
     SANITIZE_NAMED_PROPS: true,
     // http(s), mailto, #anchors and relative paths; no other schemes.
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z\d+.-]+(?:[^a-z\d+.\-:]|$))/i,
   });
+  // Keep only Markdown-emitted classes so raw HTML cannot adopt app UI chrome.
+  for (const element of fragment.querySelectorAll('[class]')) {
+    const kept = [...element.classList].filter((name) => allowedClass.test(name));
+    if (kept.length) element.setAttribute('class', kept.join(' '));
+    else element.removeAttribute('class');
+  }
   // Preview content is never interactive: show task state as symbols.
   for (const input of fragment.querySelectorAll('input')) {
     if (input.getAttribute('type') !== 'checkbox') { input.remove(); continue; }

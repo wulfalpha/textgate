@@ -20,7 +20,7 @@ mod watching;
 mod workspace;
 mod workspace_scan;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 
 fn main() {
@@ -76,6 +76,25 @@ fn main() {
         .manage(watching::Watching::default())
         .manage(backlinks::WorkspaceIndex::default())
         .manage(rename_links::Renames::default())
+        .manage(images::DroppedImages::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) =
+                event
+                && let Some((token, count)) =
+                    images::stage_dropped(&window.state::<images::DroppedImages>(), paths.clone())
+            {
+                let _ = window.emit_to(
+                    window.label(),
+                    "image-drop",
+                    serde_json::json!({
+                        "token": token,
+                        "count": count,
+                        "x": position.x,
+                        "y": position.y,
+                    }),
+                );
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             themes::theme_state,
             markdown::render_markdown,
@@ -98,6 +117,8 @@ fn main() {
             missing_notes::prepare_missing_note,
             missing_notes::create_missing_note,
             images::load_note_image,
+            images::save_note_image,
+            images::import_dropped_images,
             documents::new_document,
             documents::close_document,
             documents::open_document,

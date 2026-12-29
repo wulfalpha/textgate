@@ -10,7 +10,7 @@ import { fileName } from './tabs.js';
 // grants a path; Rust resolves every destination.
 export function createLinkFollower({ document, view, tabs, stateOf, invoke, isTauri, fileTree, openFile, refresh, details }) {
   const byId = (id) => document.getElementById(id);
-  async function follow({ href, wiki = false, position, occurrence = 0, expectedCount }) {
+  async function follow({ href, wiki = false, position, range, occurrence = 0, expectedCount }) {
     if (!wiki && /^https?:\/\//i.test(href) && isTauri()) {
       await invoke('open_web_link', { href });
       return;
@@ -26,7 +26,7 @@ export function createLinkFollower({ document, view, tabs, stateOf, invoke, isTa
       try { path = await invoke('resolve_note_link', { document: sourceId, link: destination.path, wiki }); }
       catch {
         const proposal = await invoke('prepare_missing_note', { document: sourceId, link: destination.path, wiki });
-        const target = wiki ? wikiLinkTarget(stateOf(source), href, { position, occurrence, expectedCount }) : null;
+        const target = wiki ? wikiLinkTarget(stateOf(source), href, { position, range, occurrence, expectedCount }) : null;
         // Never guess an edit in a stale preview or an incompletely parsed buffer.
         if (proposal.canId && (!target || stateOf(source).doc !== before)) {
           throw new Error('The source changed or the clicked link could not be located. Follow it again from the editor.');
@@ -40,7 +40,7 @@ export function createLinkFollower({ document, view, tabs, stateOf, invoke, isTa
             const id = fileName(path).match(/^\d{12}/)?.[0];
             if (id) {
               const transaction = stateOf(source).update({ changes: { from: target.from, to: target.to,
-                insert: wikiIdDestination(target.href, id, target.aliased) }, userEvent: 'input.complete', annotations: isolateHistory.of('full') });
+                insert: wikiIdDestination(target.href, id, target.aliased, target.inTable) }, userEvent: 'input.complete', annotations: isolateHistory.of('full') });
               if (source === tabs.active) view.dispatch(transaction);
               else { source.state = transaction.state; refresh(); }
               linked = true;

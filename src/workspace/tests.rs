@@ -271,4 +271,47 @@ fn only_a_folder_chosen_in_the_dialog_becomes_the_workspace() {
     fs::write(&file, "x").unwrap();
     documents.granter()(&file);
     assert!(opened(&documents, &file).is_err(), "a file is not a folder");
+    documents.forget_grant(dir.path());
+    assert!(opened(&documents, dir.path()).is_err());
+}
+
+#[test]
+fn reserved_windows_device_names_are_rejected() {
+    for name in [
+        "CON", "con.md", "PRN", "AUX.txt", "NUL.md", "COM1", "lpt9.md",
+    ] {
+        assert!(checked_name(name).is_err(), "{name}");
+    }
+    assert!(checked_name("console.md").is_ok());
+    assert!(checked_name("null-notes.md").is_ok());
+}
+
+#[cfg(unix)]
+#[test]
+fn renaming_onto_a_distinct_hard_link_refuses_instead_of_no_oping() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.md");
+    let b = dir.path().join("b.md");
+    fs::write(&a, "shared").unwrap();
+    fs::hard_link(&a, &b).unwrap();
+    let root = Root::new(dir.path()).unwrap();
+    let documents = Documents::default();
+    let err = rename(&documents, &root, &a, "b.md").unwrap_err();
+    assert!(err.contains("already exists"), "{err}");
+    assert!(a.exists() && b.exists());
+}
+
+#[test]
+fn hidden_entries_inside_workspace_cannot_be_renamed_or_trashed() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let env_file = repo.join(".env");
+    fs::write(&env_file, "x").unwrap();
+    let root = Root::new(&repo).unwrap();
+    let documents = Documents::default();
+    assert!(rename(&documents, &root, &env_file, "visible.md").is_err());
+    assert!(trash_entry_in(&documents, &root, &env_file).is_err());
+    assert!(trash_entry_in(&documents, &root, &repo.join(".git")).is_err());
+    assert!(env_file.exists() && repo.join(".git").is_dir());
 }

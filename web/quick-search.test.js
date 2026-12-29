@@ -103,3 +103,19 @@ test('content changes during a scan and after painting reject stale results', as
   assert.equal(get('quick-search-results').children.length, 0);
   key('Escape'); assert.equal(await result, null); dom.window.close();
 });
+
+test('empty content search does not keep polling on the background interval', async () => {
+  const { dom, document, key } = setup();
+  let calls = 0;
+  const result = askQuickSearch(document, {
+    content: true,
+    query: async () => { calls++; return { entries: [], warnings: [] }; },
+    delay: 0,
+    interval: 5,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(calls, 1);
+  key('Escape');
+  assert.equal(await result, null);
+  dom.window.close();
+});

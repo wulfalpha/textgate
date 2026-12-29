@@ -18,7 +18,10 @@ export function askQuickSearch(document, { query, delay = 150, interval = 5000, 
       input.oninput = input.onkeydown = null;
       $('quick-search-cancel').onclick = $('quick-search-refresh').onclick = null;
       dialog.removeEventListener('cancel', cancel); dialog.removeEventListener('close', closed);
-      if (dialog.open) dialog.close(); previousFocus?.focus(); resolve(entry);
+      if (dialog.open) dialog.close();
+      const target = previousFocus?.isConnected ? previousFocus : document.querySelector('#editor .cm-content');
+      target?.focus?.();
+      resolve(entry);
     };
     const cancel = (event) => { event.preventDefault(); finish(); };
     const closed = () => finish();
@@ -83,7 +86,11 @@ export function askQuickSearch(document, { query, delay = 150, interval = 5000, 
         }
       } finally {
         running = false;
-        if (!settled) { list.setAttribute('aria-busy', String(busy)); schedule(queued || version !== revision ? 0 : interval); }
+        if (!settled) {
+          list.setAttribute('aria-busy', String(busy));
+          if (queued || version !== revision) schedule(0);
+          else if (!content || input.value || entries.length) schedule(interval);
+        }
       }
     }
     input.oninput = invalidate;

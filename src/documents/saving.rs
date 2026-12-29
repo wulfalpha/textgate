@@ -34,8 +34,33 @@ pub(super) fn snapshot(path: &Path) -> io::Result<Option<Vec<u8>>> {
     fs::read(path).map(Some)
 }
 
-pub(crate) fn save(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), SaveError> {
-    save_with(path, expected, |file| file.write_all(bytes))
+pub(super) enum WriteError {
+    Conflict {
+        missing: bool,
+        observed: Option<Vec<u8>>,
+    },
+    Other(SaveError),
+}
+
+impl From<io::Error> for WriteError {
+    fn from(error: io::Error) -> Self {
+        Self::Other(error.into())
+    }
+}
+
+impl From<SaveError> for WriteError {
+    fn from(error: SaveError) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl From<WriteError> for SaveError {
+    fn from(error: WriteError) -> Self {
+        match error {
+            WriteError::Conflict { missing, .. } => SaveError::Conflict { missing },
+            WriteError::Other(error) => error,
+        }
+    }
 }
 
 pub(crate) fn save_with_receipt(
@@ -44,29 +69,44 @@ pub(crate) fn save_with_receipt(
     expected: Option<&[u8]>,
     receipt: impl FnOnce(&Path) -> Result<(), SaveError>,
 ) -> Result<(), SaveError> {
-    save_with_hook(path, expected, |file| file.write_all(bytes), receipt)
+    save_checked(path, expected, |file| file.write_all(bytes), receipt).map_err(SaveError::from)
 }
 
+#[cfg(test)]
 pub(super) fn save_with(
     path: &Path,
     expected: Option<&[u8]>,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> Result<(), SaveError> {
-    save_with_hook(path, expected, write, |_| Ok(()))
+    save_checked(path, expected, write, |_| Ok(())).map_err(SaveError::from)
 }
 
-pub(super) fn save_with_hook(
+pub(super) fn save_observed(
+    path: &Path,
+    bytes: &[u8],
+    expected: Option<&[u8]>,
+) -> Result<(), WriteError> {
+    save_checked(path, expected, |file| file.write_all(bytes), |_| Ok(()))
+}
+
+#[cfg(test)]
+pub(crate) fn save(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<(), SaveError> {
+    save_with(path, expected, |file| file.write_all(bytes))
+}
+
+pub(super) fn save_checked(
     path: &Path,
     expected: Option<&[u8]>,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
     receipt: impl FnOnce(&Path) -> Result<(), SaveError>,
-) -> Result<(), SaveError> {
-    let conflict = |current: &Option<Vec<u8>>| SaveError::Conflict {
+) -> Result<(), WriteError> {
+    let conflict = |current: Option<Vec<u8>>| WriteError::Conflict {
         missing: current.is_none(),
+        observed: current,
     };
     let current = snapshot(path)?;
     if current.as_deref() != expected {
-        return Err(conflict(&current));
+        return Err(conflict(current));
     }
     let original = metadata(path)?;
     if let Some(meta) = &original {
@@ -82,9 +122,9 @@ pub(super) fn save_with_hook(
         {
             use std::os::unix::fs::MetadataExt;
             if meta.nlink() > 1 {
-                return Err(failure(
+                return Err(WriteError::Other(failure(
                     "This file has hard links. Use Save As to avoid breaking them.",
-                ));
+                )));
             }
         }
         // Permission bits alone miss files owned by someone else in a writable folder.
@@ -113,7 +153,7 @@ pub(super) fn save_with_hook(
     // not a filesystem-wide lock against other editors racing the final rename.
     let current = snapshot(path)?;
     if current.as_deref() != expected {
-        return Err(conflict(&current));
+        return Err(conflict(current));
     }
     receipt(temporary.path())?;
     persist(temporary, path, expected.is_none())?;

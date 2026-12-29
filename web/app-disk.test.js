@@ -45,5 +45,16 @@ test('desktop change handling reloads clean tabs, protects dirty tabs and keeps 
   await updateDiskChanges([{ document: 17, changed: true, missing: true, error: null }]);
   assert.equal(tab.missing, true);
   assert.equal(tab.state.doc.toString(), 'my edits outside\nsecond line');
+
+  // Non-atomic delete-then-recreate on a clean tab clears tab.missing and auto-reloads.
+  let replaced = 'recreated bytes';
+  const cleanTab = addTab({ text: 'clean before', path: '/recreated.md', file: {
+    id: async () => 19, read: async () => new TextEncoder().encode(replaced), remember: async () => {}, close: async () => {},
+  } });
+  await updateDiskChanges([{ document: 19, changed: true, missing: true, error: null }]);
+  assert.equal(cleanTab.missing, true);
+  await updateDiskChanges([{ document: 19, changed: true, missing: false, error: null }]);
+  assert.equal(cleanTab.missing, false);
+  assert.equal(view.state.doc.toString(), 'recreated bytes');
   await flushDetails();
 });

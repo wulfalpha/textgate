@@ -153,3 +153,16 @@ test('decoration work stays bounded and distant tables keep selection behavior',
   const first = buildLiveDecorations(state, render, [{ from: 0, to: 2000 }]);
   assert.ok(first.size < 500, 'offscreen inline marks are not decorated');
 });
+
+test('plain bracketed text, escaped wiki links and embeds keep their brackets in Live mode', () => {
+  const doc = '[TODO] and \\[[Escaped]] and ![[Embed]] and [real](https://example.com)\n\nend';
+  const view = make(doc);
+  const text = shown(view);
+  assert.ok(text.includes('[TODO]'));
+  assert.ok(text.includes('[Escaped]'));
+  assert.ok(text.includes('![[Embed]]'));
+  assert.ok(!text.includes('](https://example.com)'));
+  const styled = [...view.dom.querySelectorAll('.cm-lp-link')].map((el) => el.textContent);
+  assert.deepEqual(styled, ['real']);
+  view.destroy();
+});

@@ -83,3 +83,21 @@ test('cancelling DHD releases queued work without dispatch', async () => {
   await Promise.all([palette, pending]);
   assert.equal(recovered, true);
 });
+
+test('silent background tasks yield to user Save/Quit ahead of other queued work', async () => {
+  const order = [];
+  let finishCheckpoint, busyNotices = 0;
+  const run = createActionRunner({ onBusy: () => busyNotices++, onError: assert.fail });
+  const checkpoint = run.enqueue(() => new Promise((resolve) => {
+    order.push('checkpoint-start');
+    finishCheckpoint = () => { order.push('checkpoint-end'); resolve(); };
+  }), { silent: true });
+  const poll = run.enqueue(() => { order.push('poll'); }, { silent: true });
+  const save = run(async () => { order.push('save'); });
+  // A second overlapping user action while Save is already waiting still reports busy.
+  await run(async () => { order.push('dropped-close'); });
+  assert.equal(busyNotices, 1);
+  finishCheckpoint();
+  await Promise.all([checkpoint, save, poll]);
+  assert.deepEqual(order, ['checkpoint-start', 'checkpoint-end', 'save', 'poll']);
+});

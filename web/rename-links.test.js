@@ -24,3 +24,12 @@ test('CR-only rename scanning finds reference destinations and excludes code wit
     assert.equal(text.slice(spans[0].from, spans[0].to), 'Old.md');
   }
 });
+
+test('table wiki links with escaped pipe aliases emit exact target spans without backslashes', async () => {
+  const text = '| A | B |\n| --- | --- |\n| [[Release v1.2\\|Notes]] | [[Release v1.2]] |\n';
+  const spans = (await renameCandidates([{ key: 1, text }]))[0].spans;
+  assert.deepEqual(spans.map(({ from, to, wiki }) => ({ value: text.slice(from, to), wiki })), [
+    { value: 'Release v1.2', wiki: true },
+    { value: 'Release v1.2', wiki: true },
+  ]);
+});

@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { history } from '@codemirror/commands';
+import { history, undoDepth } from '@codemirror/commands';
 import { vim, getCM, Vim } from '@replit/codemirror-vim';
 import { fullHeightVimCursor } from './vim-cursor.js';
 
@@ -22,7 +22,14 @@ export function vimCell(doc, label, atEnd, inline, onChange) {
           selection: { anchor: Math.min(value.length, anchor) } }];
       }),
       EditorView.updateListener.of(update => {
-        if (update.docChanged) onChange(update.state.doc.toString());
+        if (!update.docChanged) return;
+        const kind = update.transactions.some(tr => tr.isUserEvent('undo')) ? 'undo'
+          : update.transactions.some(tr => tr.isUserEvent('redo')) ? 'redo' : 'edit';
+        onChange(update.state.doc.toString(), {
+          kind,
+          beforeDepth: undoDepth(update.startState),
+          afterDepth: undoDepth(update.state),
+        });
       }),
     ],
   });

@@ -25,8 +25,10 @@ pub fn render(source: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn render_markdown(source: String) -> String {
-    render(&source)
+pub async fn render_markdown(source: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || render(&source))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn heading_line(source: &str, fragment: &str) -> Option<usize> {

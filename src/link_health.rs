@@ -1,6 +1,6 @@
 //! Derived link diagnostics. Nothing here creates, repairs, renames or saves notes.
 use crate::{
-    backlinks,
+    backlinks::{self, WorkspaceIndex},
     documents::{DocumentId, Documents},
     note_links::{self, LookupError},
     notes,
@@ -8,7 +8,7 @@ use crate::{
     workspace_scan::{self, OpenBuffer},
 };
 use serde::Serialize;
-use std::{fs, path::PathBuf};
+use std::{collections::HashMap, fs, path::PathBuf, sync::Arc};
 use tauri::Manager;
 const RESULT_LIMIT: usize = 500;
 #[derive(Debug, Serialize)]
@@ -55,6 +55,7 @@ fn check_root(documents: &Documents, expected: &Root) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(test)]
 fn query(
     documents: &Documents,
     root: &Root,
@@ -62,22 +63,34 @@ fn query(
     limit: usize,
     check_images: bool,
 ) -> Result<Results, String> {
+    query_with_index(documents, root, buffers, limit, check_images, None)
+}
+
+fn query_with_index(
+    documents: &Documents,
+    root: &Root,
+    buffers: Vec<OpenBuffer>,
+    limit: usize,
+    check_images: bool,
+    index: Option<&WorkspaceIndex>,
+) -> Result<Results, String> {
     check_root(documents, root)?;
     let inventory = backlinks::inventory(root, limit);
     let mut result = Results::default();
-    let open = documents.named_documents();
-    for (id, paths) in &inventory.ids {
+    let open: HashMap<PathBuf, DocumentId> = documents
+        .named_documents()
+        .into_iter()
+        .filter_map(|(id, path)| fs::canonicalize(&path).ok().map(|real| (real, id)))
+        .collect();
+    'duplicates: for (id, paths) in &inventory.ids {
         if paths.len() < 2 {
             continue;
         }
         for path in paths {
             if result.entries.len() >= RESULT_LIMIT {
-                break;
+                break 'duplicates;
             }
-            let document = open
-                .iter()
-                .find(|(_, p)| fs::canonicalize(p).ok().as_ref() == Some(path))
-                .map(|(id, _)| *id);
+            let document = open.get(path).copied();
             result.entries.push(Entry {
                 path: path.to_string_lossy().into_owned(),
                 label: workspace::relative_label(root, path),
@@ -98,112 +111,129 @@ fn query(
         );
     }
     let mut links_checked = 0;
-    let scan = workspace_scan::scan(documents, root, buffers, &inventory, |source| {
-        if result.entries.len() >= RESULT_LIMIT {
-            return false;
-        }
-        let parsed = backlinks::parse_links(source.text, check_images);
-        if parsed.truncated {
-            warn(
-                &mut result,
-                format!(
-                    "{}: only the first 5,000 links were checked.",
-                    workspace::relative_label(root, &source.path)
-                ),
-            );
-        }
-        let lines: Vec<_> = parsed.text.split('\n').collect();
-        for link in parsed.links {
-            links_checked += 1;
-            if links_checked > 100_000 {
-                warn(
-                    &mut result,
-                    "Stopped after 100,000 links; results are incomplete.".into(),
-                );
+    let scan = workspace_scan::scan_with_cache(
+        documents,
+        root,
+        buffers,
+        &inventory,
+        |path, stamp| {
+            let parsed = index?.cached_by_stamp(root, path, check_images, stamp)?;
+            let len = parsed.text.len();
+            Some((parsed, len))
+        },
+        |source, stamp, cached| {
+            if result.entries.len() >= RESULT_LIMIT {
                 return false;
             }
-            let issue = if link.wiki && notes::link_id(&link.path).is_some() {
-                if !inventory.complete {
-                    continue;
+            let parsed = match (cached, index) {
+                (Some(parsed), _) => parsed,
+                (None, Some(index)) => {
+                    index.parse_cached(root, &source.path, check_images, source.text, stamp)
                 }
-                let id = notes::link_id(&link.path).unwrap();
-                match inventory.ids.get(id) {
-                    Some(paths) if paths.len() == 1 => None,
-                    Some(_) => Some(("ambiguous_id", format!("Ambiguous ID: {}", link.path))),
-                    None => Some(("missing", format!("Missing note ID: {}", link.path))),
-                }
-            } else {
-                let extensions = if link.image {
-                    crate::images::EXTENSIONS
-                } else {
-                    &EXTENSIONS
-                };
-                let Ok(candidates) = note_links::candidates(
-                    Some(root),
-                    Some(&source.path),
-                    &link.path,
-                    link.wiki,
-                    extensions,
-                ) else {
-                    continue;
-                };
-                match note_links::resolve_candidates(documents, Some(root), candidates) {
-                    Ok(_) => None,
-                    Err(LookupError::Missing) if link.image => {
-                        Some(("missing_image", format!("Missing image: {}", link.path)))
-                    }
-                    Err(LookupError::Missing) => {
-                        Some(("missing", format!("Missing note: {}", link.path)))
-                    }
-                    Err(LookupError::Blocked) => Some((
-                        if link.image {
-                            "blocked_image"
-                        } else {
-                            "blocked"
-                        },
-                        format!("Outside granted folders: {}", link.path),
-                    )),
-                    Err(LookupError::Unavailable(error)) => {
-                        warn(
-                            &mut result,
-                            format!(
-                                "{}: target could not be checked: {error}",
-                                workspace::relative_label(root, &source.path)
-                            ),
-                        );
-                        Some((
-                            if link.image {
-                                "unavailable_image"
-                            } else {
-                                "unavailable"
-                            },
-                            format!("Could not check: {}", link.path),
-                        ))
-                    }
-                }
+                (None, None) => Arc::new(backlinks::parse_links(source.text, check_images)),
             };
-            if let Some((kind, message)) = issue {
-                if result.entries.len() >= RESULT_LIMIT {
+            if parsed.truncated {
+                warn(
+                    &mut result,
+                    format!(
+                        "{}: only the first 5,000 links were checked.",
+                        workspace::relative_label(root, &source.path)
+                    ),
+                );
+            }
+            let lines: Vec<_> = parsed.text.split('\n').collect();
+            for link in &parsed.links {
+                links_checked += 1;
+                if links_checked > 100_000 {
+                    warn(
+                        &mut result,
+                        "Stopped after 100,000 links; results are incomplete.".into(),
+                    );
                     return false;
                 }
-                result.entries.push(Entry {
-                    path: source.path.to_string_lossy().into_owned(),
-                    label: workspace::relative_label(root, &source.path),
-                    document: source.document,
-                    line: link.line,
-                    column: link.column,
-                    context: snippet(
-                        lines.get(link.line.saturating_sub(1)).unwrap_or(&""),
-                        link.column.saturating_sub(1),
-                    ),
-                    context_column: link.column.saturating_sub(1),
-                    kind: kind.into(),
-                    message,
-                });
+                let issue = if link.wiki && notes::link_id(&link.path).is_some() {
+                    if !inventory.complete {
+                        continue;
+                    }
+                    let id = notes::link_id(&link.path).unwrap();
+                    match inventory.ids.get(id) {
+                        Some(paths) if paths.len() == 1 => None,
+                        Some(_) => Some(("ambiguous_id", format!("Ambiguous ID: {}", link.path))),
+                        None => Some(("missing", format!("Missing note ID: {}", link.path))),
+                    }
+                } else {
+                    let extensions = if link.image {
+                        crate::images::EXTENSIONS
+                    } else {
+                        &EXTENSIONS
+                    };
+                    let Ok(candidates) = note_links::candidates(
+                        Some(root),
+                        Some(&source.path),
+                        &link.path,
+                        link.wiki,
+                        extensions,
+                    ) else {
+                        continue;
+                    };
+                    match note_links::resolve_candidates(documents, Some(root), candidates) {
+                        Ok(_) => None,
+                        Err(LookupError::Missing) if link.image => {
+                            Some(("missing_image", format!("Missing image: {}", link.path)))
+                        }
+                        Err(LookupError::Missing) => {
+                            Some(("missing", format!("Missing note: {}", link.path)))
+                        }
+                        Err(LookupError::Blocked) => Some((
+                            if link.image {
+                                "blocked_image"
+                            } else {
+                                "blocked"
+                            },
+                            format!("Outside granted folders: {}", link.path),
+                        )),
+                        Err(LookupError::Unavailable(error)) => {
+                            warn(
+                                &mut result,
+                                format!(
+                                    "{}: target could not be checked: {error}",
+                                    workspace::relative_label(root, &source.path)
+                                ),
+                            );
+                            Some((
+                                if link.image {
+                                    "unavailable_image"
+                                } else {
+                                    "unavailable"
+                                },
+                                format!("Could not check: {}", link.path),
+                            ))
+                        }
+                    }
+                };
+                if let Some((kind, message)) = issue {
+                    if result.entries.len() >= RESULT_LIMIT {
+                        return false;
+                    }
+                    result.entries.push(Entry {
+                        path: source.path.to_string_lossy().into_owned(),
+                        label: workspace::relative_label(root, &source.path),
+                        document: source.document,
+                        line: link.line,
+                        column: link.column,
+                        context: snippet(
+                            lines.get(link.line.saturating_sub(1)).unwrap_or(&""),
+                            link.column.saturating_sub(1),
+                        ),
+                        context_column: link.column.saturating_sub(1),
+                        kind: kind.into(),
+                        message,
+                    });
+                }
             }
-        }
-        true
-    })?;
+            true
+        },
+    )?;
     result.scanned = scan.scanned;
     for warning in scan.warnings {
         warn(&mut result, warning);
@@ -232,12 +262,13 @@ pub async fn workspace_link_health(
         if root.link_base() != workspace {
             return Err("The workspace changed. Refresh Link Health.".into());
         }
-        query(
+        query_with_index(
             &documents,
             &root,
             buffers,
             100_000,
             check_images.unwrap_or(false),
+            Some(&app.state::<WorkspaceIndex>()),
         )
     })
     .await
@@ -479,5 +510,19 @@ mod tests {
         assert_eq!(result.entries[0].kind, "blocked");
         docs.granter()(&external);
         assert!(run(&docs, &root).entries.is_empty());
+    }
+    #[test]
+    fn shared_workspace_index_caches_link_health_and_tracks_updates() {
+        let (dir, docs, root) = setup();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "[[Missing]]").unwrap();
+        let index = WorkspaceIndex::default();
+        let first = query_with_index(&docs, &root, vec![], 100, false, Some(&index)).unwrap();
+        assert_eq!(first.entries.len(), 1);
+        let second = query_with_index(&docs, &root, vec![], 100, false, Some(&index)).unwrap();
+        assert_eq!(second.entries.len(), 1);
+        fs::write(&note, "Plain text").unwrap();
+        let third = query_with_index(&docs, &root, vec![], 100, false, Some(&index)).unwrap();
+        assert!(third.entries.is_empty());
     }
 }

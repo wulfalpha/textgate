@@ -29,13 +29,13 @@ small files; larger modules keep them in `tests.rs` (`src/x.rs` →
 | Disk change detection | `watching.rs` | `disk-monitor.js` (polling), `disk-sync.js` (warning, reloads) |
 | Session recovery checkpoints | `recovery.rs` | `session-recovery.js` (checkpoint timing), `session.js` (capture, restore) |
 | Preview rendering | `markdown.rs` (comrak) | `markdown.js` (sanitize, outline), `markdown-structure.js` |
-| Live preview, editing | — | `live-preview.js`, `live-table.js` (cell editing), `markdown-commands.js`, `line-endings.js`, `line-numbers.js`, `text-direction.js`, `source-language.js` (code fence highlighting) |
+| Live preview, editing | — | `live-preview.js`, `live-table.js` (cell editing), `table-edits.js` (row/column edits), `table-menu.js` (table context menu and alignment), `markdown-commands.js`, `toolbar.js` (formatting toolbar and link dialog), `line-endings.js`, `line-numbers.js`, `text-direction.js`, `source-language.js` (code fence highlighting) |
 | Word count, outline (background) | — | `document-analysis.js`, `document-worker.js`, `document-details.js` |
 | Tabs | — | `tabs.js` (model only, no DOM), `tab-bar.js` (tab bar and switching keys) |
-| Local images | `images.rs` | `images.js` |
+| Local images | `images.rs` (load, paste/drop save) | `images.js`, `image-drop.js` (paste and drag-drop) |
 | Zettelkasten notes and IDs | `notes.rs` | `note-ids.js` |
 | Open HTTP(S) links in the default browser | `external_links.rs` (validate and launch) | `link-follower.js` |
-| Note link navigation | `note_links.rs` | `note-links.js` (parsing), `link-follower.js` (follow, create missing) |
+| Note link navigation | `note_links.rs` | `note-links.js` (parsing), `link-follower.js` (follow, create missing), `wiki-autocomplete.js` (`[[` completion) |
 | Create missing linked notes | `missing_notes.rs` | `missing-notes.js` |
 | Backlinks | `backlinks.rs` (shared inventory) | `backlinks.js`; panel wiring in `workspace-panels.js` |
 | Quick note search (names, IDs) | `quick_search.rs` | `quick-search.js` |
@@ -45,7 +45,7 @@ small files; larger modules keep them in `tests.rs` (`src/x.rs` →
 | Spell checking | `spelling.rs` (WebKitGTK) | `spellcheck.js` |
 | Themes | `themes.rs` | `themes.js`; starter CSS in `/themes`, optional examples in `/examples/themes` |
 | Menus, shortcuts | — | `menus.js`; DHD command list and matching in `commands.js`, dialog in `command-palette.js` |
-| Vim | — | `vim-commands.js`, `vim-cell.js` (Live table buffer and motions), `vim-cursor.js`, `vim-preference.js` |
+| Vim | — | `vim-commands.js`, `vim-cell.js` (Live table buffer and motions), `vim-cursor.js`, `vim-messages.js` (search/substitution messages), `vim-preference.js` |
 | Zoom | — | `zoom.js` |
 
 ## Large areas: read by section
@@ -61,13 +61,13 @@ the function you need, or start from these outlines.
 - `src/documents/`: `mod.rs` holds the types and Tauri commands;
   `saving.rs` (atomic, conflict-checked saves, `rename_new`), `registry.rs`
   (`impl Documents`: slots, grants, baselines); `tests.rs`.
-- `src/workspace.rs` (~580 lines) and `src/backlinks.rs` (~540 lines); their
+- `src/workspace.rs` (~625 lines) and `src/backlinks.rs` (~585 lines); their
   tests, and `src/recovery.rs`'s, are in `src/<module>/tests.rs`.
-- `web/main.js` (~800 lines): start-up wiring and shared editor state.
-  Editor state, preview and quit (~65–260) → tab open/close (~260–340) →
+- `web/main.js` (~835 lines): start-up wiring and shared editor state.
+  Editor state, preview and quit (~65–290) → tab open/close (~290–370) →
   wiring of the tab bar, file tree, workspace, rename, sidebar and disk modules
-  (~340–385) → editor extensions, open, search and save (~385–515) → toggles,
-  keys and toolbar (~515–760) → session and start-up (~760–end).
+  (~370–430) → editor extensions, open, search and save (~430–560) → toggles,
+  keys and toolbar (~560–790) → session and start-up (~790–end).
   Features live in their own modules, each a `create…` factory that receives
   what it uses; values defined later in `main.js` are passed as functions.
 
