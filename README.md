@@ -2,14 +2,15 @@
 
 A lightweight desktop Markdown editor built with Rust, Tauri 2, CodeMirror 6, and comrak.
 
-**Early release.** Textgate v0.2.6 adds in-place Live table cell editing with
-Vim navigation and table text objects (`vic`/`vac`, `vit`/`vat`), building on
-table row/column editing (v0.2.4), web link navigation (v0.2.5), and the DHD
-command palette (**Ctrl/Cmd+P**; **Quick Note Search uses Ctrl/Cmd+Shift+P**).
+**Early release.** Textgate v0.2.7 adds `[[` wiki-link autocomplete, local
+PNG/JPEG/GIF/WebP image paste and drag-and-drop, blockquote Live table editing,
+workspace parse caching, and recovery/trust-boundary hardening, building on
+in-place Live table cell editing (v0.2.6) and the DHD command palette
+(**Ctrl/Cmd+P**; **Quick Note Search uses Ctrl/Cmd+Shift+P**).
 
-Download [v0.2.6 for Linux, Windows or macOS](https://github.com/wulfalpha/textgate/releases/tag/v0.2.6)
-and review the [0.2.6 candidate checksums](docs/releases/0.2.6-candidate.md).
-See the [0.2.6 release notes](docs/releases/0.2.6.md),
+Download [v0.2.7 for Linux, Windows or macOS](https://github.com/wulfalpha/textgate/releases/tag/v0.2.7)
+and review the [0.2.7 candidate checksums](docs/releases/0.2.7-candidate.md).
+See the [0.2.7 release notes](docs/releases/0.2.7.md),
 [release checklist](docs/release-checklist.md),
 [package testing guide](docs/testing-0.1.4.md) and
 [contributor guide](CONTRIBUTING.md).
@@ -72,8 +73,8 @@ collaborators with access.
 For the Linux AppImage, make the downloaded file executable and run it:
 
 ```sh
-chmod +x Textgate_0.2.6_amd64.AppImage
-./Textgate_0.2.6_amd64.AppImage
+chmod +x Textgate_0.2.7_amd64.AppImage
+./Textgate_0.2.7_amd64.AppImage
 ```
 
 Open the macOS DMG and copy Textgate to Applications. Mac builds from the current
